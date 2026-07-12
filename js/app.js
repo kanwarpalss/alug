@@ -1052,18 +1052,39 @@ function strapCard(s) {
 }
 
 function watchCard(w) {
-  const lugTxt = w.id === "prx" ? "integrated" : w.lug === 0 ? "proprietary" : w.lug + "mm";
-  return `<div class="watch-card">
-    <span class="brand">${w.brand}</span>
-    <span class="model">${w.model}</span>
-    <div class="specs">
-      <span class="pill">${w.size}</span>
-      <span class="pill ${w.lug === 21 || w.lug === 24 || w.lug === 0 ? "brass" : ""}">${lugTxt} lugs</span>
-      <span class="pill steel">${w.badge}</span>
+  const lugTxt = w.id === "prx" ? "integrated" : w.lug === 0 ? "proprietary" : w.lug + "mm lugs";
+  const hero = STRAPS.find(s => s.id === (w.curation[0] && w.curation[0].strap)) || null;
+  return `<a class="card model-card" href="watch.html?id=${w.id}" data-watch="${w.id}">
+    <div class="thumb">${watchSVG(w, hero)}</div>
+    <div class="body">
+      <span class="mc-brand">${w.brand}</span>
+      <span class="mc-model">${w.model}</span>
+      <div class="specs" style="display:flex;gap:7px;flex-wrap:wrap">
+        <span class="pill">${w.size}</span>
+        <span class="pill ${w.lug === 21 || w.lug === 24 || w.lug === 0 ? "brass" : ""}">${lugTxt}</span>
+        <span class="pill steel">${w.badge}</span>
+      </div>
+      <p class="mc-why">${w.why}</p>
+      <div class="price-row"><span class="price-band">${w.band}</span><span class="mc-cta">Enter the fitting room →</span></div>
     </div>
-    <p class="why">${w.why}</p>
-    <div class="footer"><span class="price-band">${w.band}</span><a class="strap-link" href="watch.html?id=${w.id}">Curated for this watch →</a></div>
-  </div>`;
+  </a>`;
+}
+
+// hover = the card quietly tries its other curated straps on (SPEC §11.12 #3 —
+// remove by deleting this one wiring call in renderModelGallery)
+function wireCardCycle(root) {
+  root.querySelectorAll(".model-card").forEach(card => {
+    const w = WATCHES.find(x => x.id === card.dataset.watch);
+    if (!w || !w.curation || w.curation.length < 2) return;
+    const thumb = card.querySelector(".thumb");
+    let i = 0, timer = null;
+    const show = n => {
+      const s = STRAPS.find(x => x.id === w.curation[n].strap);
+      if (s) thumb.innerHTML = watchSVG(w, s);
+    };
+    card.addEventListener("mouseenter", () => { timer = setInterval(() => { i = (i + 1) % w.curation.length; show(i); }, 800); });
+    card.addEventListener("mouseleave", () => { clearInterval(timer); i = 0; show(0); });
+  });
 }
 
 function artCard(a) {
@@ -1162,59 +1183,253 @@ function applyFilters() {
   document.getElementById("result-count").textContent = `${list.length} strap${list.length === 1 ? "" : "s"}`;
 }
 
+/* ---------------- the finder (watches.html) ---------------- */
+
+const FINDER = { brand: null };
+const finderSlug = b => b.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+
+function finderBrands() { return [...new Set(WATCHES.map(w => w.brand))]; }
+
+function setFinderBrand(b) {
+  FINDER.brand = b;
+  history.replaceState(null, "", b ? "#brand=" + finderSlug(b) : location.pathname + location.search);
+  renderBrandRail();
+  renderModelGallery();
+}
+
+function renderBrandRail() {
+  const rail = document.getElementById("brand-rail");
+  if (!rail) return;
+  rail.innerHTML = `<button class="brand-plaque ${FINDER.brand ? "" : "on"}" data-brand="">
+      <span class="bp-name">All houses</span><span class="bp-line">14 houses · 21 models</span>
+    </button>` +
+    finderBrands().map(b => {
+      const n = WATCHES.filter(w => w.brand === b).length;
+      return `<button class="brand-plaque ${FINDER.brand === b ? "on" : ""}" data-brand="${b}">
+        <span class="bp-name">${b}</span><span class="bp-line">${BRANDS[b] || ""} · ${n} model${n > 1 ? "s" : ""}</span>
+      </button>`;
+    }).join("");
+  rail.querySelectorAll(".brand-plaque").forEach(btn =>
+    btn.addEventListener("click", () => setFinderBrand(btn.dataset.brand || null)));
+}
+
+function renderModelGallery() {
+  const gallery = document.getElementById("model-gallery");
+  if (!gallery) return;
+  const list = FINDER.brand ? [FINDER.brand] : finderBrands();
+  gallery.innerHTML = list.map(b => {
+    const ws = WATCHES.filter(w => w.brand === b);
+    return `<div class="brand-section">
+      <div class="brand-head"><h2>${b}</h2><span class="bh-line">${BRANDS[b] || ""}</span></div>
+      <div class="model-gallery-grid">${ws.map(watchCard).join("")}</div>
+    </div>`;
+  }).join("");
+  wireCardCycle(gallery);
+}
+
+function initFinderSearch() {
+  const inp = document.getElementById("finder-q");
+  const drop = document.getElementById("search-drop");
+  if (!inp || !drop) return;
+  let sel = -1;
+  const links = () => [...drop.querySelectorAll("a")];
+  const mark = () => { const l = links(); l.forEach((a, i) => a.classList.toggle("sel", i === sel)); if (l[sel]) l[sel].scrollIntoView({ block: "nearest" }); };
+  inp.addEventListener("input", () => {
+    const q = inp.value.trim().toLowerCase();
+    sel = -1;
+    if (q.length < 2) { drop.classList.remove("open"); drop.innerHTML = ""; return; }
+    const hits = WATCHES.filter(w =>
+      (w.brand + " " + w.model).toLowerCase().includes(q) ||
+      (w.badge || "").toLowerCase().includes(q) ||
+      (w.variants || []).some(v => v.ref.toLowerCase().includes(q)));
+    if (!hits.length) {
+      drop.innerHTML = `<div class="sd-none">Nothing matches — try the brand name, or browse the houses below.</div>`;
+      drop.classList.add("open");
+      return;
+    }
+    const byBrand = {};
+    hits.forEach(w => { (byBrand[w.brand] = byBrand[w.brand] || []).push(w); });
+    drop.innerHTML = Object.keys(byBrand).map(b =>
+      `<div class="sd-brand">${b}</div>` +
+      byBrand[b].map(w => `<a href="watch.html?id=${w.id}"><span>${w.model}</span>
+        <span class="sd-lug">${w.id === "prx" ? "integrated" : w.lug === 0 ? "proprietary" : w.lug + "mm"} · ${w.size}</span></a>`).join("")
+    ).join("");
+    drop.classList.add("open");
+  });
+  inp.addEventListener("keydown", e => {
+    const l = links();
+    if (!l.length) return;
+    if (e.key === "Enter") { e.preventDefault(); location.href = l[Math.max(sel, 0)].href; }
+    else if (e.key === "ArrowDown") { e.preventDefault(); sel = Math.min(sel + 1, l.length - 1); mark(); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); sel = Math.max(sel - 1, 0); mark(); }
+    else if (e.key === "Escape") drop.classList.remove("open");
+  });
+  document.addEventListener("click", e => { if (!e.target.closest(".finder-search")) drop.classList.remove("open"); });
+}
+
 function initWatches() {
-  document.getElementById("watch-grid").innerHTML = WATCHES.map(watchCard).join("");
+  const hb = new URLSearchParams(location.hash.replace(/^#/, "")).get("brand");
+  if (hb) FINDER.brand = finderBrands().find(b => finderSlug(b) === hb) || null;
+  renderBrandRail();
+  renderModelGallery();
+  initFinderSearch();
+}
+
+/* ---------------- the fitting room (watch.html) ---------------- */
+
+const FIT = { w: null, strap: null, front: "a" };
+
+// the width that goes in the cart: match the watch's lug when the strap offers it
+function fitWidth(w, s) {
+  if (s.family === "prx" || s.fits) return s.widths[0];
+  return s.widths.includes(w.lug) ? w.lug : s.widths[0];
+}
+
+function fitRender() {
+  const back = FIT.front === "a" ? "b" : "a";
+  const bEl = document.getElementById("fh-" + back);
+  const fEl = document.getElementById("fh-" + FIT.front);
+  if (!bEl || !fEl) return;
+  bEl.innerHTML = watchSVG(FIT.w, FIT.strap, "hero");
+  bEl.classList.remove("off");
+  fEl.classList.add("off");
+  FIT.front = back;
+}
+
+function renderPairing() {
+  const w = FIT.w, s = FIT.strap;
+  const panel = document.getElementById("pairing-panel");
+  if (!panel || !s) return;
+  const width = fitWidth(w, s);
+  const widthTxt = s.family === "prx" || s.fits ? "fitted ends" : width + "mm";
+  const cu = (w.curation || []).find(c => c.strap === s.id);
+  panel.innerHTML = `
+    <div class="pp-row">
+      <div>
+        <div class="pp-name">${s.name}</div>
+        <div class="pp-sub">${s.material === "nato" ? "NATO / canvas" : s.material} · ${s.colorName} · ${s.taper} · ${widthTxt}</div>
+        ${cu ? `<div class="pp-why">“${cu.why}”</div>` : ""}
+      </div>
+      <div class="pp-buy">
+        <span class="pp-price">${inr(s.price)}</span>
+        <button class="btn brass sm" onclick="addToCart('strap','${s.id}','${width}')">Add to cart</button>
+        <a class="btn ghost sm" href="product.html?id=${s.id}">Details</a>
+      </div>
+    </div>
+    <button class="pp-share" onclick="copyPairingLink()">Copy link to this pairing</button>`;
+  const bar = document.getElementById("fit-bar");
+  if (bar) bar.innerHTML = `<span class="fb-info">On: <b>${s.name}</b> · ${inr(s.price)}</span>
+    <button class="btn brass sm" onclick="addToCart('strap','${s.id}','${width}')">Add</button>`;
+}
+
+function markRail() {
+  document.querySelectorAll(".strap-chip").forEach(ch =>
+    ch.classList.toggle("on", !!FIT.strap && ch.dataset.strap === FIT.strap.id));
+}
+
+function selectStrap(id) {
+  const s = STRAPS.find(x => x.id === id);
+  if (!s || !FIT.w) return;
+  FIT.strap = s;
+  history.replaceState(null, "", "?id=" + FIT.w.id + "&strap=" + s.id);
+  fitRender();
+  renderPairing();
+  markRail();
+}
+
+function copyPairingLink() {
+  const url = location.origin + location.pathname + "?id=" + FIT.w.id + (FIT.strap ? "&strap=" + FIT.strap.id : "");
+  const ok = () => toast("Pairing link copied");
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(ok, () => toast(url));
+  else toast(url);
 }
 
 function initWatch() {
-  const w = WATCHES.find(x => x.id === qs.get("id")) || WATCHES[0];
-  document.title = `${w.brand} ${w.model} — curated by alug`;
-  const heroStrap = STRAPS.find(s => s.id === (w.curation[0] && w.curation[0].strap)) || STRAPS[0];
+  const id = qs.get("id");
+  const w = WATCHES.find(x => x.id === id);
+  const root = document.getElementById("watch-root");
+  if (!w) {
+    // unknown reference: say so visibly — never silently show someone else's watch
+    document.title = "Find your watch — alug";
+    root.innerHTML = `<div class="notice" style="margin:70px auto;max-width:560px;text-align:center">
+      We don't have a fitting room for that reference${id ? ` (“${id}”)` : ""} — yet.<br><br>
+      <a class="btn" href="watches.html">Browse all 21 watches →</a></div>`;
+    return;
+  }
+  FIT.w = w;
+  document.title = `${w.brand} ${w.model} — the fitting room — alug`;
+  const curIds = (w.curation || []).map(c => c.strap);
+  const fitting = STRAPS.filter(s => strapFitsWatch(s, w) || curIds.includes(s.id));
+  const sParam = qs.get("strap");
+  FIT.strap = fitting.find(s => s.id === sParam) || STRAPS.find(s => s.id === curIds[0]) || fitting[0] || null;
   const lugTxt = w.id === "prx" ? "integrated case" : w.lug === 0 ? "proprietary fitting" : w.lug + "mm lug width";
-  document.getElementById("watch-root").innerHTML = `
-  <div class="crumbs"><a href="watches.html">Shop by watch</a> / ${w.brand} ${w.model}</div>
-  <div class="pdp">
-    <div class="visual">${watchSVG(w, heroStrap, true)}</div>
-    <div>
-      <p class="kicker">Curated for the wrist that wears one</p>
-      <h1>${w.brand} ${w.model}</h1>
-      <p class="blurb" style="margin-top:12px">${w.why}</p>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 20px">
-        <span class="pill">${w.size}</span><span class="pill brass">${lugTxt}</span><span class="pill">${w.movement}</span><span class="pill steel">${w.band}</span>
+  const rest = fitting.filter(s => !curIds.includes(s.id));
+
+  root.innerHTML = `
+  <div class="crumbs"><a href="watches.html">Shop by watch</a> / <a href="watches.html#brand=${finderSlug(w.brand)}">${w.brand}</a> / ${w.model}</div>
+  <div class="fitting">
+    <div class="fit-stage">
+      <div class="fit-hero" id="fit-hero" aria-live="polite">
+        <div class="fh-layer" id="fh-a"></div>
+        <div class="fh-layer off" id="fh-b"></div>
       </div>
-      <h4 style="font-size:12px;letter-spacing:0.12em;text-transform:uppercase;color:var(--faint);margin-bottom:8px">Know your reference</h4>
+      <div class="pairing-panel" id="pairing-panel"></div>
+    </div>
+    <div class="fit-dossier">
+      <p class="kicker">The fitting room</p>
+      <h1>${w.brand} ${w.model}</h1>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 4px">
+        <span class="pill brass">${w.badge}</span><span class="pill">${w.size}</span><span class="pill ${w.lug === 21 || w.lug === 24 || w.lug === 0 ? "brass" : ""}">${lugTxt}</span>
+      </div>
+      <p class="blurb" style="margin:14px 0 4px">${w.story || w.why}</p>
       <table class="spec-table">
+        <tr><td>Movement</td><td>${w.movement}</td></tr>
+        <tr><td>Street price</td><td>${w.band}</td></tr>
         ${w.variants.map(v => `<tr><td>${v.ref}</td><td>${v.note}</td></tr>`).join("")}
       </table>
-      <p style="font-size:13px;color:var(--faint)">Pairings below are distilled from r/Watches, WatchUSeek and OmegaForums threads — and our own wrists. Your ${w.model.split(" ")[0]} above is wearing the first one.</p>
-      <div style="margin-top:18px;display:flex;gap:12px;flex-wrap:wrap">
-        ${w.lug > 0 ? `<a class="btn" href="straps.html?watch=${w.id}">Everything that fits →</a>` : ""}
-        <a class="btn ghost" href="watches.html">All 21 watches</a>
+      <p class="rail-label">The alug prescription</p>
+      <div id="rx-rail"></div>
+      ${w.lug === 0 && rest.length === 0 && w.id !== "prx"
+        ? `<div class="notice" style="margin-top:16px">Proprietary fitting system — we cut compatible fitted ends on request. Write to us with your reference before ordering.</div>`
+        : `<p class="rail-label">Everything else that fits (${rest.length})</p><div id="fit-rail"></div>`}
+      <p style="font-size:13px;color:var(--faint);margin-top:16px">Tap any strap to see it on your ${w.model.split(" ")[0]}. Pairings distilled from r/Watches, WatchUSeek and OmegaForums threads — and our own wrists.</p>
+      <div style="margin-top:16px;display:flex;gap:12px;flex-wrap:wrap">
+        ${w.lug > 0 ? `<a class="btn ghost sm" href="straps.html?watch=${w.id}">Open in catalog →</a>` : ""}
+        <a class="btn ghost sm" href="watches.html">All 21 watches</a>
       </div>
     </div>
   </div>
-  <div class="section-tight">
-    <p class="kicker">The alug prescription</p>
-    <h2 style="margin-bottom:22px">Your ${w.model}, on our straps</h2>
-    <div class="grid grid-3" id="curation-grid"></div>
-  </div>`;
-  document.getElementById("curation-grid").innerHTML = w.curation.map(c => {
-    const s = STRAPS.find(x => x.id === c.strap);
+  <div class="fit-bar" id="fit-bar"></div>`;
+
+  document.getElementById("rx-rail").innerHTML = (w.curation || []).map(cu => {
+    const s = STRAPS.find(x => x.id === cu.strap);
     if (!s) return "";
-    return `<div class="card">
-      <a class="thumb" href="product.html?id=${s.id}">${watchSVG(w, s)}</a>
-      <div class="body">
-        <div class="name">${s.name}</div>
-        <div class="sub">${c.why}</div>
-        <div class="price-row"><span class="price">${inr(s.price)}</span>
-          <span style="display:flex;gap:8px">
-            <a class="btn ghost sm" href="product.html?id=${s.id}">Details</a>
-            <button class="btn sm" onclick="addToCart('strap','${s.id}','${s.widths[0]}')">Add</button>
-          </span>
-        </div>
-      </div>
-    </div>`;
+    return `<button class="strap-chip rich" data-strap="${s.id}" onclick="selectStrap('${s.id}')">
+      <span class="sc-swatch" style="background:${s.hex}"></span>
+      <span class="sc-body"><span class="sc-name">${s.name}</span><span class="sc-why">${cu.why}</span></span>
+      <span class="sc-price">${inr(s.price)}</span>
+    </button>`;
   }).join("");
+  const railEl = document.getElementById("fit-rail");
+  if (railEl) {
+    const groups = [
+      ["Leather & suede", rest.filter(s => ["leather", "suede"].includes(s.material))],
+      ["Rubber", rest.filter(s => s.material === "rubber")],
+      ["Sailcloth", rest.filter(s => s.material === "sailcloth")],
+      ["NATO & canvas", rest.filter(s => s.material === "nato")]
+    ];
+    railEl.innerHTML = groups.filter(g => g[1].length).map(g => `
+      <div class="sc-group-wrap"><span class="sc-glabel">${g[0]}</span>
+        <div class="sc-group">${g[1].map(s => `<button class="strap-chip" data-strap="${s.id}" onclick="selectStrap('${s.id}')">
+          <span class="sc-swatch" style="background:${s.hex}"></span>
+          <span class="sc-name">${s.name}</span>
+          <span class="sc-price">${inr(s.price)}</span>
+        </button>`).join("")}</div>
+      </div>`).join("");
+  }
+  document.getElementById("fh-a").innerHTML = watchSVG(w, FIT.strap, "hero");
+  renderPairing();
+  markRail();
 }
 
 function initProduct() {
