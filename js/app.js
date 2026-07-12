@@ -261,121 +261,571 @@ function strapSVG(s, big) {
   </svg>`;
 }
 
-/* ---------------- watch + strap composite ---------------- */
+/* ---------------- watch + strap composite — renderer v2 ---------------- */
+/*
+  High-fidelity, data-driven watch illustration. Param vocabulary: js/data.js header.
+  Modes:  watchSVG(w, s)          → card  420×470
+          watchSVG(w, s, true)    → big   500×560   (legacy call sites)
+          watchSVG(w, s, "hero")  → hero  640×790   (fitting-room stage)
+  One drawing path for every mode (SPEC §11.6, ARCH-04). Stylised character
+  sketches, not replicas; dials never carry brand logos (SPEC §11.3 guardrail).
+*/
 
-function watchSVG(w, s, big) {
-  const W = big ? 480 : 400, H = big ? 540 : 430;
-  const cx = W / 2, cy = H * 0.5;
-  const R = big ? 92 : 76;
-  const r = w.render || { shape: "diver", dial: "#17181C", bezel: "#17181C", case: "#A9A296" };
-  const acc = r.accent || "#EDE6D2";
-  const sw = R * 0.78;
-  const x0 = cx - sw / 2, x1 = cx + sw / 2;
-  const strapTop = s ? `
-    ${s.end === "integrated" || r.shape === "integrated"
-      ? `<path d="M ${cx - R * 0.72} ${cy - R * 0.86} L ${cx + R * 0.72} ${cy - R * 0.86} L ${cx + R * 0.5} 6 L ${cx - R * 0.5} 6 Z" fill="${s.hex}" transform="rotate(180 ${cx} ${(cy - R * 0.86 + 6) / 2})"/>`
-      : s.end === "curved"
-        ? `<path d="M ${x0} 8 L ${x1} 8 L ${x1} ${cy - R - 12} Q ${cx} ${cy - R + 2} ${x0} ${cy - R - 12} Z" fill="${s.hex}"/>`
-        : `<rect x="${x0}" y="8" width="${sw}" height="${cy - R - 16}" rx="8" fill="${s.hex}"/>`}
-    ${texDetail(s, x0, x1, 14, cy - R - 22)}
-    ${stitchLines(s, x0, x1, 12, cy - R - 20)}` : "";
-  const strapBot = s ? `
-    ${s.end === "integrated" || r.shape === "integrated"
-      ? `<path d="M ${cx - R * 0.72} ${cy + R * 0.86} L ${cx + R * 0.72} ${cy + R * 0.86} L ${cx + R * 0.5} ${H - 6} L ${cx - R * 0.5} ${H - 6} Z" fill="${s.hex}"/>`
-      : s.end === "curved"
-        ? `<path d="M ${x0} ${H - 8} L ${x1} ${H - 8} L ${x1} ${cy + R + 12} Q ${cx} ${cy + R - 2} ${x0} ${cy + R + 12} Z" fill="${s.hex}"/>`
-        : `<rect x="${x0}" y="${cy + R + 8}" width="${sw}" height="${H - cy - R - 16}" rx="8" fill="${s.hex}"/>`}
-    ${texDetail(s, x0, x1, cy + R + 14, H - 14)}
-    ${stitchLines(s, x0, x1, cy + R + 12, H - 12)}` : "";
-  const lugs = ["diver", "chrono", "pilot", "dress"].includes(r.shape) ? `
-    <rect x="${cx - R * 0.62}" y="${cy - R - 14}" width="13" height="22" rx="4" fill="${r.case}"/>
-    <rect x="${cx + R * 0.62 - 13}" y="${cy - R - 14}" width="13" height="22" rx="4" fill="${r.case}"/>
-    <rect x="${cx - R * 0.62}" y="${cy + R - 8}" width="13" height="22" rx="4" fill="${r.case}"/>
-    <rect x="${cx + R * 0.62 - 13}" y="${cy + R - 8}" width="13" height="22" rx="4" fill="${r.case}"/>` : "";
+const LUME = "#E9E2CB";
+let _svgUid = 0;
+
+function watchSVG(w, s, size) {
+  const mode = size === "hero" ? "hero" : size ? "big" : "card";
+  const dim = { card: [420, 470, 84], big: [500, 560, 100], hero: [640, 790, 148] }[mode];
+  const W = dim[0], H = dim[1], R = dim[2];
+  const cx = W / 2, cy = Math.round(H * (mode === "hero" ? 0.47 : 0.5));
+  const r = Object.assign({
+    shape: "diver", dial: "#17181C", bezel: "#17181C", case: "#A9A296",
+    dialTex: "matte", hands: "baton", indices: "painted", bezelKind: "dive",
+    dateAt: 0, subdials: null, extras: []
+  }, w.render || {});
+  r.extras = r.extras || [];
+  const uid = "w" + (++_svgUid);
+  const drf = { diver: 0.66, chrono: 0.70, pilot: 0.83, dress: 0.86, square: 0.64, rect: 0.58, cushion: 0.70, integrated: 0.64 };
+  const dr = R * (drf[r.shape] || 0.70);
+  const onLight = lum(r.dial) > 140;
+  const c = {
+    w, s, r, W, H, R, cx, cy, uid, mode, dr, onLight,
+    hc: r.handCol || (onLight ? "#4A4438" : "#DAD4C2"),
+    mk: r.accent && r.indices === "painted" ? r.accent : (onLight ? "#3A3428" : LUME),
+    idxMetal: onLight ? "#AFA692" : "#CFC8B6",
+    idxEdge: onLight ? "#7E7668" : "#8F8776",
+    irx: dr, iry: dr, ellipse: false,
+    clipShape: `<circle cx="${cx}" cy="${cy}" r="${dr}"/>`
+  };
+
   let head = "";
-  const idx = n => Array.from({ length: n }, (_, i) => {
-    const a = i * 2 * Math.PI / n;
-    const r1 = R * 0.52, r2 = R * 0.62;
-    return `<line x1="${cx + r1 * Math.sin(a)}" y1="${cy - r1 * Math.cos(a)}" x2="${cx + r2 * Math.sin(a)}" y2="${cy - r2 * Math.cos(a)}" stroke="${acc}" stroke-width="${i % 3 === 0 ? 3 : 1.6}"/>`;
-  }).join("");
-  const hands = `
-    <line x1="${cx}" y1="${cy}" x2="${cx - R * 0.34 * 0.824}" y2="${cy - R * 0.34 * 0.567}" stroke="${acc}" stroke-width="4" stroke-linecap="round"/>
-    <line x1="${cx}" y1="${cy}" x2="${cx + R * 0.5 * 0.809}" y2="${cy - R * 0.5 * 0.588}" stroke="${acc}" stroke-width="2.8" stroke-linecap="round"/>
-    <circle cx="${cx}" cy="${cy}" r="3" fill="#C4562A"/>`;
-  const crown = `<rect x="${cx + R * 0.98}" y="${cy - 7}" width="11" height="14" rx="4" fill="${r.case}"/>`;
-  if (r.shape === "diver") {
-    const bez = Array.from({ length: 12 }, (_, i) => {
-      const a = i * Math.PI / 6;
-      return `<line x1="${cx + R * 0.8 * Math.sin(a)}" y1="${cy - R * 0.8 * Math.cos(a)}" x2="${cx + R * 0.92 * Math.sin(a)}" y2="${cy - R * 0.92 * Math.cos(a)}" stroke="#DDD4C0" stroke-width="2"/>`;
-    }).join("");
-    head = `<circle cx="${cx}" cy="${cy}" r="${R}" fill="${r.case}"/>
-      <circle cx="${cx}" cy="${cy}" r="${R * 0.96}" fill="${r.bezel}"/>${bez}
-      <path d="M ${cx - 5} ${cy - R * 0.94} L ${cx + 5} ${cy - R * 0.94} L ${cx} ${cy - R * 0.8} Z" fill="#DDD4C0"/>
-      <circle cx="${cx}" cy="${cy}" r="${R * 0.68}" fill="${r.dial}"/>${idx(12)}${hands}${crown}`;
-  } else if (r.shape === "chrono") {
-    const sub = [[-0.36, 0], [0.36, 0], [0, 0.4]].map(([dx, dy]) =>
-      `<circle cx="${cx + dx * R}" cy="${cy + dy * R}" r="${R * 0.16}" fill="${shade(r.dial, r.dial === "#F0EDE6" ? 0.3 : 1.9)}" opacity="0.9"/>`).join("");
-    const tach = Array.from({ length: 24 }, (_, i) => {
-      const a = i * Math.PI / 12;
-      return `<line x1="${cx + R * 0.86 * Math.sin(a)}" y1="${cy - R * 0.86 * Math.cos(a)}" x2="${cx + R * 0.93 * Math.sin(a)}" y2="${cy - R * 0.93 * Math.cos(a)}" stroke="#DDD4C0" stroke-width="1"/>`;
-    }).join("");
-    head = `<circle cx="${cx}" cy="${cy}" r="${R}" fill="${r.case}"/>
-      <circle cx="${cx}" cy="${cy}" r="${R * 0.95}" fill="${r.bezel}"/>${tach}
-      <circle cx="${cx}" cy="${cy}" r="${R * 0.72}" fill="${r.dial}"/>${idx(12)}${sub}${hands}
-      <rect x="${cx + R * 0.9}" y="${cy - R * 0.42}" width="9" height="13" rx="3" fill="${r.case}"/>
-      <rect x="${cx + R * 0.9}" y="${cy + R * 0.29}" width="9" height="13" rx="3" fill="${r.case}"/>${crown}`;
-  } else if (r.shape === "pilot") {
-    head = `<circle cx="${cx}" cy="${cy}" r="${R}" fill="${r.case}"/>
-      <circle cx="${cx}" cy="${cy}" r="${R * 0.82}" fill="${r.dial}"/>
-      <path d="M ${cx - 6} ${cy - R * 0.6} L ${cx + 6} ${cy - R * 0.6} L ${cx} ${cy - R * 0.44} Z" fill="${acc}"/>
-      <circle cx="${cx - 9}" cy="${cy - R * 0.56}" r="2.5" fill="${acc}"/><circle cx="${cx + 9}" cy="${cy - R * 0.56}" r="2.5" fill="${acc}"/>
-      ${idx(12)}${hands}${crown}`;
-  } else if (r.shape === "dress") {
-    head = `<circle cx="${cx}" cy="${cy}" r="${R}" fill="${r.case}"/>
-      <circle cx="${cx}" cy="${cy}" r="${R * 0.88}" fill="${r.dial}"/>
-      ${Array.from({ length: 12 }, (_, i) => { const a = i * Math.PI / 6; return `<line x1="${cx + R * 0.72 * Math.sin(a)}" y1="${cy - R * 0.72 * Math.cos(a)}" x2="${cx + R * 0.8 * Math.sin(a)}" y2="${cy - R * 0.8 * Math.cos(a)}" stroke="${r.accent || "#6C6252"}" stroke-width="${i % 3 === 0 ? 2.5 : 1.2}"/>`; }).join("")}
-      <line x1="${cx}" y1="${cy}" x2="${cx - R * 0.38 * 0.824}" y2="${cy - R * 0.38 * 0.567}" stroke="${r.accent || "#2A241B"}" stroke-width="3.4" stroke-linecap="round"/>
-      <line x1="${cx}" y1="${cy}" x2="${cx + R * 0.56 * 0.809}" y2="${cy - R * 0.56 * 0.588}" stroke="${r.accent || "#2A241B"}" stroke-width="2.4" stroke-linecap="round"/>
-      <circle cx="${cx}" cy="${cy}" r="2.6" fill="#C4562A"/>${crown}`;
-  } else if (r.shape === "square") {
-    const sq = R * 0.9;
-    const screws = [[-0.6, -0.95], [0.6, -0.95], [-0.6, 0.95], [0.6, 0.95], [-0.95, -0.6], [0.95, -0.6], [-0.95, 0.6], [0.95, 0.6]]
-      .map(([fx, fy]) => `<circle cx="${cx + fx * sq * 0.8}" cy="${cy + fy * sq * 0.8}" r="2.4" fill="#7E7668"/>`).join("");
-    head = `<rect x="${cx - sq}" y="${cy - sq}" width="${sq * 2}" height="${sq * 2}" rx="${sq * 0.28}" fill="${r.case}"/>
-      ${screws}
-      <rect x="${cx - sq * 0.68}" y="${cy - sq * 0.68}" width="${sq * 1.36}" height="${sq * 1.36}" rx="${sq * 0.12}" fill="${r.dial}"/>
-      ${[[-0.45, -0.45], [0.45, -0.45], [-0.45, 0.45], [0.45, 0.45]].map(([fx, fy]) => `<line x1="${cx + fx * sq}" y1="${cy + fy * sq * 0.62}" x2="${cx + fx * sq}" y2="${cy + fy * sq * 0.52}" stroke="${acc}" stroke-width="2"/>`).join("")}
-      ${hands}${crown}`;
-  } else if (r.shape === "rect") {
-    const rw = R * 0.72, rh = R * 1.18;
-    const ribs = [-1, 1].map(sgn => `
-      <line x1="${cx - rw}" y1="${cy + sgn * (rh - 8)}" x2="${cx + rw}" y2="${cy + sgn * (rh - 8)}" stroke="#7E7668" stroke-width="2.5"/>
-      <line x1="${cx - rw}" y1="${cy + sgn * (rh - 15)}" x2="${cx + rw}" y2="${cy + sgn * (rh - 15)}" stroke="#7E7668" stroke-width="2"/>`).join("");
-    head = `<rect x="${cx - rw}" y="${cy - rh}" width="${rw * 2}" height="${rh * 2}" rx="10" fill="${r.case}"/>${ribs}
-      <rect x="${cx - rw * 0.72}" y="${cy - rh * 0.62}" width="${rw * 1.44}" height="${rh * 1.24}" rx="6" fill="${r.dial}"/>
-      ${[0.35, 0, -0.35].map(f => `<line x1="${cx - rw * 0.5}" y1="${cy + f * rh}" x2="${cx - rw * 0.28}" y2="${cy + f * rh}" stroke="${r.accent || "#2A241B"}" stroke-width="1.6"/>`).join("")}
-      <line x1="${cx}" y1="${cy}" x2="${cx - 14}" y2="${cy - 10}" stroke="${r.accent || "#2A241B"}" stroke-width="3" stroke-linecap="round"/>
-      <line x1="${cx}" y1="${cy}" x2="${cx + 16}" y2="${cy - 12}" stroke="${r.accent || "#2A241B"}" stroke-width="2.2" stroke-linecap="round"/>
-      <circle cx="${cx}" cy="${cy}" r="2.4" fill="#C4562A"/>`;
-  } else if (r.shape === "cushion") {
-    const cs = R * 1.02;
-    head = `<rect x="${cx - cs}" y="${cy - cs}" width="${cs * 2}" height="${cs * 2}" rx="${cs * 0.44}" fill="${r.case}"/>
-      <circle cx="${cx}" cy="${cy}" r="${R * 0.74}" fill="${r.dial}"/>
-      ${[0, Math.PI / 2, Math.PI, 3 * Math.PI / 2].map(a => `<line x1="${cx + R * 0.5 * Math.sin(a)}" y1="${cy - R * 0.5 * Math.cos(a)}" x2="${cx + R * 0.62 * Math.sin(a)}" y2="${cy - R * 0.62 * Math.cos(a)}" stroke="${acc}" stroke-width="3.4"/>`).join("")}
-      ${hands}
-      <path d="M ${cx + cs} ${cy - 16} Q ${cx + cs + 16} ${cy} ${cx + cs} ${cy + 16}" fill="none" stroke="${r.case}" stroke-width="7"/>`;
-  } else if (r.shape === "integrated") {
-    const iw = R * 1.02;
-    head = `<path d="M ${cx - iw} ${cy - R * 0.62} Q ${cx - iw - 6} ${cy} ${cx - iw} ${cy + R * 0.62} L ${cx - R * 0.74} ${cy + R * 0.92} L ${cx + R * 0.74} ${cy + R * 0.92} L ${cx + iw} ${cy + R * 0.62} Q ${cx + iw + 6} ${cy} ${cx + iw} ${cy - R * 0.62} L ${cx + R * 0.74} ${cy - R * 0.92} L ${cx - R * 0.74} ${cy - R * 0.92} Z" fill="${r.case}"/>
-      <circle cx="${cx}" cy="${cy}" r="${R * 0.66}" fill="${r.dial}"/>
-      ${(() => { let g = ""; for (let yy = -3; yy <= 3; yy++) for (let xx = -3; xx <= 3; xx++) { if (xx * xx + yy * yy <= 9) g += `<rect x="${cx + xx * R * 0.16 - 2.5}" y="${cy + yy * R * 0.16 - 2.5}" width="5" height="5" fill="${shade(r.dial, 0.82)}"/>`; } return g; })()}
-      ${idx(12)}${hands}${crown}`;
-  }
+  if (r.shape === "square") head = w_squareHead(c);
+  else if (r.shape === "rect") head = w_rectHead(c);
+  else if (r.shape === "cushion") head = w_cushionHead(c);
+  else if (r.shape === "integrated") head = w_integratedHead(c);
+  else head = w_roundHead(c);
+
+  const defs = `<defs>
+    <linearGradient id="cs-${uid}" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#D8D1C2"/><stop offset="0.45" stop-color="${r.case}"/><stop offset="1" stop-color="${shade(r.case, 0.6)}"/>
+    </linearGradient>
+    <radialGradient id="dl-${uid}" cx="0.38" cy="0.32" r="0.9">
+      <stop offset="0" stop-color="${shade(r.dial, onLight ? 1.04 : 1.4)}"/>
+      <stop offset="0.55" stop-color="${r.dial}"/>
+      <stop offset="1" stop-color="${shade(r.dial, 0.7)}"/>
+    </radialGradient>
+    <linearGradient id="bz-${uid}" x1="0" y1="0" x2="0.9" y2="1">
+      <stop offset="0" stop-color="${shade(r.bezel, 1.45)}"/><stop offset="0.5" stop-color="${r.bezel}"/><stop offset="1" stop-color="${shade(r.bezel, 0.62)}"/>
+    </linearGradient>
+    <linearGradient id="gl-${uid}" x1="0" y1="0" x2="0.6" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.30"/><stop offset="0.55" stop-color="#FFFFFF" stop-opacity="0.06"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+    <path id="tp-${uid}" d="M ${cx} ${cy - R * 0.865} a ${R * 0.865} ${R * 0.865} 0 1 1 -0.01 0" fill="none"/>
+    <clipPath id="dc-${uid}">${c.clipShape}</clipPath>
+  </defs>`;
+
+  const bg = `<rect width="${W}" height="${H}" fill="#EAE2CF"/>
+    <circle cx="${cx}" cy="${cy}" r="${R * 1.52}" fill="none" stroke="#DDD4C0" stroke-width="1"/>` +
+    (mode === "hero" ? `<circle cx="${cx}" cy="${cy}" r="${R * 1.76}" fill="none" stroke="#DDD4C0" stroke-width="1" stroke-dasharray="2 7"/>` : "");
+  const shadow = `<ellipse cx="${cx}" cy="${H - 11}" rx="${R * 0.78}" ry="7" fill="#2A241B" opacity="0.10"/>`;
+
   return `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${w.brand} ${w.model}${s ? " on the " + s.name + " strap" : ""}">
-    <rect width="${W}" height="${H}" fill="#EAE2CF"/>
-    <circle cx="${cx}" cy="${cy}" r="${R * 1.6}" fill="none" stroke="#DDD4C0" stroke-width="1"/>
-    ${strapTop}${strapBot}${lugs}${head}
+    ${defs}${bg}${shadow}${w_strapTop(c)}${w_strapBot(c)}${w_lugs(c)}${head}${w_glare(c)}
   </svg>`;
+}
+
+/* ---- straps (composite) ---- */
+
+function w_strapTop(c) {
+  const { s, r, cx, cy, R, uid, mode } = c;
+  if (!s) return "";
+  const sw = R * 0.76, x0 = cx - sw / 2, x1 = cx + sw / 2;
+  const yEnd = cy - R - R * 0.10;
+  const yStart = mode === "hero" ? 24 : 8;
+  if (s.end === "integrated" || r.shape === "integrated") {
+    const wTop = R * 1.42;
+    return `<path d="M ${cx - wTop / 2} ${cy - R * 0.80} L ${cx + wTop / 2} ${cy - R * 0.80} L ${x1 + 5} ${yStart} L ${x0 - 5} ${yStart} Z" fill="${s.hex}"/>`
+      + texDetail(s, x0, x1, yStart + 6, cy - R * 0.92) + stitchLines(s, x0, x1, yStart + 4, cy - R * 0.94);
+  }
+  let out = "";
+  if (s.end === "curved") {
+    out = `<path d="M ${x0} ${yStart} L ${x1} ${yStart} L ${x1} ${yEnd - 2} Q ${cx} ${yEnd + R * 0.14} ${x0} ${yEnd - 2} Z" fill="${s.hex}"/>`;
+  } else {
+    out = `<rect x="${x0}" y="${yStart}" width="${sw}" height="${yEnd - yStart}" rx="7" fill="${s.hex}"/>`;
+  }
+  out += texDetail(s, x0, x1, yStart + 6, yEnd - 8) + stitchLines(s, x0, x1, yStart + 4, yEnd - 6);
+  if (mode === "hero") {
+    if (s.tex === "nato") {
+      out += `<rect x="${x0 - 5}" y="${yStart + 26}" width="${sw + 10}" height="9" rx="4.5" fill="#B0A895"/>
+        <rect x="${x0 - 5}" y="${yStart + (yEnd - yStart) * 0.55}" width="${sw + 10}" height="9" rx="4.5" fill="#B0A895"/>`;
+    } else {
+      out = `<rect x="${cx - sw * 0.30}" y="8" width="${sw * 0.60}" height="24" rx="6" fill="${shade(s.hex, 0.78)}"/>` + out;
+      out += `
+      <rect x="${x0 - 9}" y="${yStart + 12}" width="${sw + 18}" height="32" rx="14" fill="none" stroke="url(#cs-${uid})" stroke-width="8.5"/>
+      <rect x="${cx - 2.4}" y="${yStart - 4}" width="4.8" height="30" rx="2.4" fill="url(#cs-${uid})"/>
+      <rect x="${x0 - 3}" y="${yStart + 58}" width="${sw + 6}" height="12" rx="5" fill="${shade(s.hex, 0.72)}"/>`;
+    }
+  }
+  return out;
+}
+
+function w_strapBot(c) {
+  const { s, r, cx, cy, R, H, mode } = c;
+  if (!s) return "";
+  const sw = R * 0.76, x0 = cx - sw / 2, x1 = cx + sw / 2;
+  const yStart = cy + R + R * 0.10;
+  const yEnd = mode === "hero" ? H - 26 : H - 8;
+  if (s.end === "integrated" || r.shape === "integrated") {
+    const wTop = R * 1.42;
+    return `<path d="M ${cx - wTop / 2} ${cy + R * 0.80} L ${cx + wTop / 2} ${cy + R * 0.80} L ${x1 + 5} ${yEnd} L ${x0 - 5} ${yEnd} Z" fill="${s.hex}"/>`
+      + texDetail(s, x0, x1, cy + R * 0.92, yEnd - 6) + stitchLines(s, x0, x1, cy + R * 0.94, yEnd - 4);
+  }
+  let out = "";
+  if (s.end === "curved") {
+    out = `<path d="M ${x0} ${yStart + 2} Q ${cx} ${yStart - R * 0.14} ${x1} ${yStart + 2} L ${x1} ${yEnd - 28} Q ${cx} ${yEnd + 4} ${x0} ${yEnd - 28} Z" fill="${s.hex}"/>`;
+  } else if (mode === "hero") {
+    const tw = sw * 0.84;
+    out = `<path d="M ${x0} ${yStart} L ${x1} ${yStart} L ${cx + tw / 2} ${yEnd - 28} Q ${cx} ${yEnd + 4} ${cx - tw / 2} ${yEnd - 28} Z" fill="${s.hex}"/>`;
+  } else {
+    out = `<rect x="${x0}" y="${yStart}" width="${sw}" height="${yEnd - yStart}" rx="7" fill="${s.hex}"/>`;
+  }
+  out += texDetail(s, x0, x1, yStart + 8, yEnd - (mode === "hero" ? 42 : 8)) + stitchLines(s, x0, x1, yStart + 6, yEnd - (mode === "hero" ? 40 : 6));
+  if (mode === "hero") {
+    if (s.tex === "nato") {
+      out += `<rect x="${x0 - 5}" y="${yStart + (yEnd - yStart) * 0.42}" width="${sw + 10}" height="9" rx="4.5" fill="#B0A895"/>`;
+    } else {
+      for (let i = 0; i < 4; i++)
+        out += `<circle cx="${cx}" cy="${yEnd - 44 - i * R * 0.17}" r="${R * 0.026}" fill="${shade(s.hex, 0.45)}"/>`;
+    }
+  }
+  return out;
+}
+
+function w_lugs(c) {
+  if (!["diver", "chrono", "pilot", "dress"].includes(c.r.shape)) return "";
+  const { cx, cy, R, uid } = c;
+  const lw = R * 0.155, lh = R * 0.30;
+  let out = "";
+  for (const x of [cx - R * 0.64, cx + R * 0.64 - lw]) {
+    out += `<rect x="${x}" y="${cy - R - lh * 0.60}" width="${lw}" height="${lh}" rx="${lw * 0.35}" fill="url(#cs-${uid})"/>
+      <rect x="${x}" y="${cy + R - lh * 0.40}" width="${lw}" height="${lh}" rx="${lw * 0.35}" fill="url(#cs-${uid})"/>`;
+  }
+  return out;
+}
+
+/* ---- dial furniture ---- */
+
+function w_dialTex(c) {
+  const { r, cx, cy, dr } = c;
+  const dark = shade(r.dial, 0.78), light = shade(r.dial, c.onLight ? 0.90 : 1.55);
+  let t = "";
+  if (r.dialTex === "waves") {
+    for (let i = -6; i <= 6; i++) {
+      const y = cy + i * dr / 6.2;
+      t += `<path d="M ${cx - dr} ${y} Q ${cx - dr / 2} ${y - dr / 13} ${cx} ${y} T ${cx + dr} ${y}" stroke="${light}" stroke-width="${dr / 40}" fill="none" opacity="0.45"/>`;
+    }
+  } else if (r.dialTex === "teak") {
+    for (let i = -7; i <= 7; i++) {
+      const y = cy + i * dr / 7.4;
+      t += `<line x1="${cx - dr}" y1="${y}" x2="${cx + dr}" y2="${y}" stroke="${dark}" stroke-width="${dr / 30}" opacity="0.5"/>`;
+    }
+  } else if (r.dialTex === "sunburst") {
+    for (let i = 0; i < 72; i++) {
+      const a = i * Math.PI / 36;
+      t += `<line x1="${cx}" y1="${cy}" x2="${cx + dr * Math.sin(a)}" y2="${cy - dr * Math.cos(a)}" stroke="${i % 2 ? light : dark}" stroke-width="1" opacity="${i % 2 ? 0.14 : 0.10}"/>`;
+    }
+  } else if (r.dialTex === "barleycorn") {
+    const st = dr / 8.5;
+    for (let row = -8; row <= 8; row++) for (let col = -8; col <= 8; col++) {
+      t += `<circle cx="${cx + col * st + (row % 2 ? st / 2 : 0)}" cy="${cy + row * st}" r="${st * 0.17}" fill="${dark}" opacity="0.45"/>`;
+    }
+  } else if (r.dialTex === "guilloche") {
+    for (let i = -10; i <= 10; i++) {
+      const o = i * dr / 9;
+      t += `<line x1="${cx - dr + o}" y1="${cy - dr}" x2="${cx + dr + o}" y2="${cy + dr}" stroke="${dark}" stroke-width="0.7" opacity="0.30"/>
+            <line x1="${cx + dr + o}" y1="${cy - dr}" x2="${cx - dr + o}" y2="${cy + dr}" stroke="${dark}" stroke-width="0.7" opacity="0.30"/>`;
+    }
+  } else if (r.dialTex === "snow") {
+    for (let i = 0; i < 130; i++) {
+      const px = cx - dr + ((i * 53.7) % (2 * dr)), py = cy - dr + ((i * 91.3) % (2 * dr));
+      t += `<circle cx="${px}" cy="${py}" r="${(i % 3) * 0.4 + 0.5}" fill="#FFFFFF" opacity="0.45"/>`;
+    }
+  } else if (r.dialTex === "waffle") {
+    const g = dr / 7;
+    for (let yy = -6; yy <= 6; yy++) for (let xx = -6; xx <= 6; xx++) {
+      if (xx * xx + yy * yy <= 42) t += `<rect x="${cx + xx * g - g * 0.32}" y="${cy + yy * g - g * 0.32}" width="${g * 0.64}" height="${g * 0.64}" fill="${shade(r.dial, 0.84)}"/>`;
+    }
+  } else if (r.dialTex === "step") {
+    t += `<circle cx="${cx}" cy="${cy}" r="${dr * 0.90}" fill="none" stroke="${shade(r.dial, 0.62)}" stroke-width="${dr * 0.055}" opacity="0.9"/>`;
+  } else if (r.dialTex === "sandwich") {
+    t += `<circle cx="${cx}" cy="${cy}" r="${dr}" fill="${shade(r.dial, 0.88)}" opacity="0.5"/>`;
+  }
+  return t;
+}
+
+function w_track(c) {
+  if (["square", "rect"].includes(c.r.shape)) return "";
+  const { cx, cy, dr } = c;
+  let t = "";
+  for (let i = 0; i < 60; i++) {
+    const a = i * Math.PI / 30, r1 = i % 5 ? 0.965 : 0.93;
+    t += `<line x1="${cx + dr * r1 * Math.sin(a)}" y1="${cy - dr * r1 * Math.cos(a)}" x2="${cx + dr * 0.995 * Math.sin(a)}" y2="${cy - dr * 0.995 * Math.cos(a)}" stroke="${c.mk}" stroke-width="${i % 5 ? 0.6 : 1.1}" opacity="${i % 5 ? 0.30 : 0.5}"/>`;
+  }
+  return t;
+}
+
+function w_indices(c) {
+  const { r, cx, cy, dr, irx, iry } = c;
+  let out = "";
+  const skip = [];
+  if (r.dateAt === 3) skip.push(3);
+  if (r.dateAt === 6) skip.push(6);
+  if (r.subdials === "tricompax") skip.push(3, 6, 9);
+  if (r.subdials === "bicompax") skip.push(3, 9);
+  if (r.subdials === "smallsec6") skip.push(6);
+  if (r.subdials === "smallsec9") skip.push(9);
+  const pos = (h, f) => [cx + Math.sin(h * Math.PI / 6) * irx * f, cy - Math.cos(h * Math.PI / 6) * iry * f];
+  if (r.indices === "painted") {
+    for (let h = 1; h <= 12; h++) {
+      if (skip.includes(h)) continue;
+      if (r.shape === "chrono") { // painted stick indices, Speedmaster-style
+        out += `<g transform="rotate(${h * 30} ${cx} ${cy})"><rect x="${cx - dr * 0.018}" y="${cy - iry * 0.90}" width="${dr * 0.036}" height="${dr * 0.16}" fill="${c.mk}"/></g>`;
+        continue;
+      }
+      if (h === 12) out += `<path d="M ${cx - dr * 0.10} ${cy - iry * 0.88} L ${cx + dr * 0.10} ${cy - iry * 0.88} L ${cx} ${cy - iry * 0.62} Z" fill="${c.mk}"/>`;
+      else if (h === 3 || h === 6 || h === 9) out += `<g transform="rotate(${h * 30} ${cx} ${cy})"><rect x="${cx - dr * 0.048}" y="${cy - iry * 0.88}" width="${dr * 0.096}" height="${dr * 0.26}" rx="${dr * 0.02}" fill="${c.mk}"/></g>`;
+      else { const p = pos(h, 0.76); out += `<circle cx="${p[0]}" cy="${p[1]}" r="${dr * 0.075}" fill="${c.mk}"/>`; }
+    }
+  } else if (r.indices === "applied") {
+    if (c.ellipse) {
+      for (let h = 1; h <= 12; h++) {
+        if (skip.includes(h)) continue;
+        const p = pos(h, 0.84);
+        out += `<rect x="${p[0] - dr * 0.035}" y="${p[1] - dr * 0.09}" width="${dr * 0.07}" height="${dr * 0.18}" rx="1" fill="${c.idxMetal}" stroke="${c.idxEdge}" stroke-width="0.7"/>`;
+      }
+    } else {
+      for (let h = 1; h <= 12; h++) {
+        if (skip.includes(h)) continue;
+        const bw = dr * 0.062;
+        out += `<g transform="rotate(${h * 30} ${cx} ${cy})">` + (h === 12
+          ? `<rect x="${cx - bw * 1.5}" y="${cy - dr * 0.90}" width="${bw}" height="${dr * 0.23}" fill="${c.idxMetal}" stroke="${c.idxEdge}" stroke-width="0.7"/>
+             <rect x="${cx + bw * 0.5}" y="${cy - dr * 0.90}" width="${bw}" height="${dr * 0.23}" fill="${c.idxMetal}" stroke="${c.idxEdge}" stroke-width="0.7"/>`
+          : `<rect x="${cx - bw / 2}" y="${cy - dr * 0.90}" width="${bw}" height="${dr * 0.23}" fill="${c.idxMetal}" stroke="${c.idxEdge}" stroke-width="0.7"/>
+             <circle cx="${cx}" cy="${cy - dr * 0.955}" r="${dr * 0.026}" fill="${LUME}" opacity="0.9"/>`) + `</g>`;
+      }
+    }
+  } else if (r.indices === "arabic") {
+    const sandwich = r.dialTex === "sandwich";
+    const hours = sandwich ? [12, 3, 6, 9] : [12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+    for (const h of hours) {
+      if (skip.includes(h)) continue;
+      if (h === 12 && r.shape === "pilot") {
+        out += `<path d="M ${cx - dr * 0.075} ${cy - dr * 0.84} L ${cx + dr * 0.075} ${cy - dr * 0.84} L ${cx} ${cy - dr * 0.64} Z" fill="${c.mk}"/>
+          <circle cx="${cx - dr * 0.115}" cy="${cy - dr * 0.80}" r="${dr * 0.026}" fill="${c.mk}"/><circle cx="${cx + dr * 0.115}" cy="${cy - dr * 0.80}" r="${dr * 0.026}" fill="${c.mk}"/>`;
+        continue;
+      }
+      const p = pos(h, 0.73);
+      out += `<text x="${p[0]}" y="${p[1]}" text-anchor="middle" dominant-baseline="central" font-family="Inter Tight, sans-serif" font-weight="600" font-size="${dr * (sandwich ? 0.28 : 0.235)}" fill="${c.mk}"${sandwich ? ` stroke="${shade(r.dial, 0.5)}" stroke-width="0.6"` : ""}>${h}</text>`;
+    }
+    if (sandwich) {
+      for (const h of [1, 2, 4, 5, 7, 8, 10, 11]) {
+        if (skip.includes(h)) continue;
+        const p = pos(h, 0.76);
+        out += `<circle cx="${p[0]}" cy="${p[1]}" r="${dr * 0.05}" fill="${c.mk}"/>`;
+      }
+    }
+  } else if (r.indices === "roman") {
+    const rn = { 12: "XII", 1: "I", 2: "II", 3: "III", 4: "IIII", 5: "V", 6: "VI", 7: "VII", 8: "VIII", 9: "IX", 10: "X", 11: "XI" };
+    for (let h = 1; h <= 12; h++) {
+      if (skip.includes(h)) continue;
+      const p = pos(h, 0.74);
+      out += `<text x="${p[0]}" y="${p[1]}" text-anchor="middle" dominant-baseline="central" font-family="Fraunces, Georgia, serif" font-weight="600" font-size="${dr * 0.185}" fill="${c.mk}" transform="rotate(${(h % 12) * 30} ${p[0]} ${p[1]})">${rn[h]}</text>`;
+    }
+  }
+  return out;
+}
+
+function w_subdials(c) {
+  const { r, cx, cy, dr } = c;
+  if (!r.subdials) return "";
+  const P = {
+    tricompax: [[-0.46, 0, 140], [0.46, 0, 250], [0, 0.46, 40]],
+    bicompax: [[-0.44, 0, 140], [0.44, 0, 300]],
+    smallsec6: [[0, 0.48, 220]],
+    smallsec9: [[-0.48, 0, 130]]
+  }[r.subdials] || [];
+  const small = r.subdials.indexOf("smallsec") === 0;
+  const sr = dr * (small ? 0.20 : 0.22);
+  const sc = r.subColor || shade(r.dial, c.onLight ? 0.80 : 1.7);
+  const tick = lum(sc) > 140 ? "#3A3428" : "#D9D2BE";
+  let out = "";
+  for (const sub of P) {
+    const sx = cx + sub[0] * dr, sy = cy + sub[1] * dr, ang = sub[2];
+    out += `<circle cx="${sx}" cy="${sy}" r="${sr}" fill="${sc}"/>
+      <circle cx="${sx}" cy="${sy}" r="${sr}" fill="none" stroke="${shade(sc, 0.7)}" stroke-width="1.1"/>
+      <circle cx="${sx}" cy="${sy}" r="${sr * 0.62}" fill="none" stroke="${tick}" stroke-width="0.6" opacity="0.45"/>`;
+    for (let i = 0; i < 8; i++) {
+      const a = i * Math.PI / 4;
+      out += `<line x1="${sx + sr * 0.76 * Math.sin(a)}" y1="${sy - sr * 0.76 * Math.cos(a)}" x2="${sx + sr * 0.92 * Math.sin(a)}" y2="${sy - sr * 0.92 * Math.cos(a)}" stroke="${tick}" stroke-width="0.9" opacity="0.85"/>`;
+    }
+    out += `<g transform="rotate(${ang} ${sx} ${sy})"><line x1="${sx}" y1="${sy + sr * 0.22}" x2="${sx}" y2="${sy - sr * 0.80}" stroke="${tick}" stroke-width="1.6" stroke-linecap="round"/></g>
+      <circle cx="${sx}" cy="${sy}" r="1.6" fill="${tick}"/>`;
+  }
+  return out;
+}
+
+function w_date(c) {
+  const { r, cx, cy, dr } = c;
+  if (!r.dateAt) return "";
+  const at3 = r.dateAt === 3;
+  const dw = dr * 0.30, dh = dr * 0.21;
+  const x = at3 ? cx + dr * 0.60 : cx - dw / 2;
+  const y = at3 ? cy - dh / 2 : cy + dr * 0.52;
+  let out = `<rect x="${x}" y="${y}" width="${dw}" height="${dh}" rx="${dh * 0.16}" fill="#F4EFE2" stroke="${shade(r.dial, 0.55)}" stroke-width="1"/>
+    <text x="${x + dw / 2}" y="${y + dh / 2}" text-anchor="middle" dominant-baseline="central" font-family="Inter Tight, sans-serif" font-weight="600" font-size="${dh * 0.74}" fill="#2A241B">10</text>`;
+  if (r.extras.includes("cyclops"))
+    out += `<ellipse cx="${x + dw / 2}" cy="${y + dh / 2}" rx="${dw * 0.82}" ry="${dh * 0.95}" fill="#FFFFFF" opacity="0.10" stroke="#FFFFFF" stroke-opacity="0.4" stroke-width="1.2"/>`;
+  return out;
+}
+
+function w_powerReserve(c) {
+  if (!c.r.extras.includes("powerReserve")) return "";
+  const { cx, cy, dr } = c;
+  const px = cx - dr * 0.36, py = cy + dr * 0.36, pr = dr * 0.17;
+  let out = `<path d="M ${px - pr * 0.87} ${py + pr * 0.5} A ${pr} ${pr} 0 1 1 ${px + pr * 0.87} ${py + pr * 0.5}" fill="none" stroke="${c.mk}" stroke-width="1" opacity="0.6"/>`;
+  for (let i = 0; i < 5; i++) {
+    const a = (-150 + i * 30) * Math.PI / 180;
+    out += `<line x1="${px + pr * 0.9 * Math.sin(a)}" y1="${py - pr * 0.9 * Math.cos(a)}" x2="${px + pr * 1.06 * Math.sin(a)}" y2="${py - pr * 1.06 * Math.cos(a)}" stroke="${c.mk}" stroke-width="0.9" opacity="0.65"/>`;
+  }
+  out += `<g transform="rotate(-38 ${px} ${py})"><line x1="${px}" y1="${py}" x2="${px}" y2="${py - pr * 0.85}" stroke="${c.hc}" stroke-width="1.4" stroke-linecap="round"/></g>
+    <circle cx="${px}" cy="${py}" r="1.4" fill="${c.hc}"/>`;
+  return out;
+}
+
+function w_hands(c) {
+  const { r, cx, cy, dr } = c;
+  const HA = 304.5, MA = 54, SA = 212;
+  const hL = dr * 0.56, mL = dr * 0.85;
+  const hcol = c.hc, lumeIn = c.onLight ? "#CBC2A4" : LUME;
+  const rot = (a, b) => `<g transform="rotate(${a} ${cx} ${cy})">${b}</g>`;
+  const stem = (w2, l, col) => `<rect x="${cx - w2 / 2}" y="${cy - l}" width="${w2}" height="${l + dr * 0.13}" rx="${w2 / 2}" fill="${col}"/>`;
+  const wob = dr * 0.055;
+  let hour = "", min = "";
+  if (r.hands === "sword") {
+    hour = `<path d="M ${cx - wob} ${cy + dr * 0.12} L ${cx - wob * 0.55} ${cy - hL * 0.9} L ${cx} ${cy - hL} L ${cx + wob * 0.55} ${cy - hL * 0.9} L ${cx + wob} ${cy + dr * 0.12} Z" fill="${hcol}"/>
+      <path d="M ${cx - wob * 0.42} ${cy - hL * 0.22} L ${cx - wob * 0.28} ${cy - hL * 0.84} L ${cx + wob * 0.28} ${cy - hL * 0.84} L ${cx + wob * 0.42} ${cy - hL * 0.22} Z" fill="${lumeIn}"/>`;
+    min = `<path d="M ${cx - wob * 0.7} ${cy + dr * 0.12} L ${cx - wob * 0.4} ${cy - mL * 0.92} L ${cx} ${cy - mL} L ${cx + wob * 0.4} ${cy - mL * 0.92} L ${cx + wob * 0.7} ${cy + dr * 0.12} Z" fill="${hcol}"/>
+      <path d="M ${cx - wob * 0.3} ${cy - mL * 0.2} L ${cx - wob * 0.2} ${cy - mL * 0.86} L ${cx + wob * 0.2} ${cy - mL * 0.86} L ${cx + wob * 0.3} ${cy - mL * 0.2} Z" fill="${lumeIn}"/>`;
+  } else if (r.hands === "mercedes") {
+    const mr = dr * 0.125, my = cy - hL * 0.60;
+    hour = stem(dr * 0.055, hL * 0.42, hcol) +
+      `<circle cx="${cx}" cy="${my}" r="${mr}" fill="${lumeIn}" stroke="${hcol}" stroke-width="${dr * 0.022}"/>
+       <line x1="${cx}" y1="${my}" x2="${cx}" y2="${my - mr}" stroke="${hcol}" stroke-width="1.4"/>
+       <line x1="${cx}" y1="${my}" x2="${cx - mr * 0.87}" y2="${my + mr * 0.5}" stroke="${hcol}" stroke-width="1.4"/>
+       <line x1="${cx}" y1="${my}" x2="${cx + mr * 0.87}" y2="${my + mr * 0.5}" stroke="${hcol}" stroke-width="1.4"/>
+       <path d="M ${cx - dr * 0.03} ${my - mr * 0.9} L ${cx} ${cy - hL} L ${cx + dr * 0.03} ${my - mr * 0.9} Z" fill="${hcol}"/>`;
+    min = stem(dr * 0.06, mL, hcol) + stem(dr * 0.028, mL * 0.96, lumeIn);
+  } else if (r.hands === "snowflake") {
+    const dy = cy - hL * 0.58, dd = dr * 0.105;
+    hour = stem(dr * 0.06, hL * 0.40, hcol) +
+      `<path d="M ${cx} ${dy - dd} L ${cx + dd} ${dy} L ${cx} ${dy + dd} L ${cx - dd} ${dy} Z" fill="${lumeIn}" stroke="${hcol}" stroke-width="${dr * 0.02}"/>
+       <path d="M ${cx - dr * 0.026} ${dy - dd * 0.8} L ${cx} ${cy - hL} L ${cx + dr * 0.026} ${dy - dd * 0.8} Z" fill="${hcol}"/>`;
+    min = stem(dr * 0.055, mL, hcol) + stem(dr * 0.026, mL * 0.96, lumeIn);
+  } else if (r.hands === "dauphine") {
+    hour = `<path d="M ${cx} ${cy - hL} L ${cx + wob * 1.15} ${cy + dr * 0.07} L ${cx} ${cy + dr * 0.03} Z" fill="${shade(hcol, 0.72)}"/>
+      <path d="M ${cx} ${cy - hL} L ${cx - wob * 1.15} ${cy + dr * 0.07} L ${cx} ${cy + dr * 0.03} Z" fill="${hcol}"/>`;
+    min = `<path d="M ${cx} ${cy - mL} L ${cx + wob * 0.8} ${cy + dr * 0.07} L ${cx} ${cy + dr * 0.03} Z" fill="${shade(hcol, 0.72)}"/>
+      <path d="M ${cx} ${cy - mL} L ${cx - wob * 0.8} ${cy + dr * 0.07} L ${cx} ${cy + dr * 0.03} Z" fill="${hcol}"/>`;
+  } else if (r.hands === "leaf") {
+    hour = `<path d="M ${cx} ${cy + dr * 0.10} Q ${cx - wob * 1.5} ${cy - hL * 0.45} ${cx} ${cy - hL} Q ${cx + wob * 1.5} ${cy - hL * 0.45} ${cx} ${cy + dr * 0.10} Z" fill="${hcol}"/>`;
+    min = `<path d="M ${cx} ${cy + dr * 0.10} Q ${cx - wob * 1.05} ${cy - mL * 0.45} ${cx} ${cy - mL} Q ${cx + wob * 1.05} ${cy - mL * 0.45} ${cx} ${cy + dr * 0.10} Z" fill="${hcol}"/>`;
+  } else if (r.hands === "arrow") {
+    hour = stem(dr * 0.05, hL * 0.68, hcol) +
+      `<path d="M ${cx - dr * 0.105} ${cy - hL * 0.66} L ${cx} ${cy - hL} L ${cx + dr * 0.105} ${cy - hL * 0.66} Z" fill="${lumeIn}" stroke="${hcol}" stroke-width="${dr * 0.018}"/>`;
+    min = `<path d="M ${cx - wob * 0.7} ${cy + dr * 0.12} L ${cx - wob * 0.45} ${cy - mL * 0.9} L ${cx} ${cy - mL} L ${cx + wob * 0.45} ${cy - mL * 0.9} L ${cx + wob * 0.7} ${cy + dr * 0.12} Z" fill="${hcol}"/>
+      <path d="M ${cx - wob * 0.3} ${cy - mL * 0.2} L ${cx - wob * 0.22} ${cy - mL * 0.85} L ${cx + wob * 0.22} ${cy - mL * 0.85} L ${cx + wob * 0.3} ${cy - mL * 0.2} Z" fill="${lumeIn}"/>`;
+  } else {
+    hour = stem(dr * 0.075, hL, hcol) + stem(dr * 0.034, hL * 0.94, lumeIn);
+    min = stem(dr * 0.06, mL, hcol) + stem(dr * 0.026, mL * 0.95, lumeIn);
+  }
+  let sec = "";
+  const smallSec = r.subdials && r.subdials.indexOf("smallsec") === 0;
+  if (!smallSec) {
+    const secCol = r.sec || (c.onLight ? "#4A4438" : "#D8D2C2");
+    if (r.hands === "mercedes") {
+      sec = rot(SA, `<line x1="${cx}" y1="${cy + dr * 0.16}" x2="${cx}" y2="${cy - mL * 0.70}" stroke="${secCol}" stroke-width="1.5"/>
+        <circle cx="${cx}" cy="${cy - mL * 0.76}" r="${dr * 0.05}" fill="${lumeIn}" stroke="${secCol}" stroke-width="1.2"/>`);
+    } else if (r.hands === "snowflake") {
+      const sy2 = cy - mL * 0.72, sd = dr * 0.05;
+      sec = rot(SA, `<line x1="${cx}" y1="${cy + dr * 0.16}" x2="${cx}" y2="${cy - mL * 0.86}" stroke="${secCol}" stroke-width="1.4"/>
+        <path d="M ${cx} ${sy2 - sd} L ${cx + sd} ${sy2} L ${cx} ${sy2 + sd} L ${cx - sd} ${sy2} Z" fill="${lumeIn}" stroke="${secCol}" stroke-width="1"/>`);
+    } else {
+      sec = rot(SA, `<line x1="${cx}" y1="${cy + dr * 0.18}" x2="${cx}" y2="${cy - dr * 0.90}" stroke="${secCol}" stroke-width="1.4" stroke-linecap="round"/>
+        <circle cx="${cx}" cy="${cy - dr * 0.68}" r="${dr * 0.028}" fill="${secCol}"/>`);
+    }
+  }
+  let gmt = "";
+  if (r.extras.includes("gmt")) {
+    gmt = rot(235, `<line x1="${cx}" y1="${cy + dr * 0.1}" x2="${cx}" y2="${cy - dr * 0.68}" stroke="#C4562A" stroke-width="${dr * 0.03}"/>
+      <path d="M ${cx - dr * 0.07} ${cy - dr * 0.66} L ${cx} ${cy - dr * 0.86} L ${cx + dr * 0.07} ${cy - dr * 0.66} Z" fill="#C4562A"/>`);
+  }
+  return gmt + rot(HA, hour) + rot(MA, min) + sec +
+    `<circle cx="${cx}" cy="${cy}" r="${dr * 0.055}" fill="${hcol}"/><circle cx="${cx}" cy="${cy}" r="${dr * 0.024}" fill="#C4562A"/>`;
+}
+
+function w_glare(c) {
+  const { cx, cy, R, uid } = c;
+  return `<g clip-path="url(#dc-${uid})"><ellipse cx="${cx - R * 0.28}" cy="${cy - R * 0.40}" rx="${R * 0.72}" ry="${R * 0.42}" fill="url(#gl-${uid})" transform="rotate(-24 ${cx - R * 0.28} ${cy - R * 0.40})"/></g>`;
+}
+
+function w_crown(c, opts) {
+  const { cx, cy, R, uid } = c;
+  const o = opts || {};
+  const cw = R * (o.big ? 0.13 : 0.105), ch = R * (o.big ? 0.19 : 0.15);
+  const x = cx + R * (o.at || 0.965);
+  let out = `<rect x="${x}" y="${cy - ch / 2}" width="${cw}" height="${ch}" rx="${cw * 0.3}" fill="url(#cs-${uid})"/>
+    <line x1="${x + cw * 0.35}" y1="${cy - ch * 0.32}" x2="${x + cw * 0.35}" y2="${cy + ch * 0.32}" stroke="${shade(c.r.case, 0.6)}" stroke-width="1"/>
+    <line x1="${x + cw * 0.68}" y1="${cy - ch * 0.32}" x2="${x + cw * 0.68}" y2="${cy + ch * 0.32}" stroke="${shade(c.r.case, 0.6)}" stroke-width="1"/>`;
+  if (o.pushers) {
+    for (const sgn of [-1, 1]) {
+      out += `<g transform="rotate(${sgn * 38} ${cx} ${cy})"><rect x="${cx + R * 0.94}" y="${cy - R * 0.055}" width="${R * 0.11}" height="${R * 0.11}" rx="${R * 0.03}" fill="url(#cs-${uid})"/></g>`;
+    }
+  }
+  return out;
+}
+
+/* ---- bezels & case heads ---- */
+
+function w_bezel(c) {
+  const { r, cx, cy, R, uid } = c;
+  const tc = "#E8E0CA";
+  let out = `<circle cx="${cx}" cy="${cy}" r="${R}" fill="url(#cs-${uid})"/>
+    <circle cx="${cx}" cy="${cy}" r="${R - 0.7}" fill="none" stroke="#FFFFFF" stroke-opacity="0.35" stroke-width="1.2"/>`;
+  if (r.bezelKind === "dive") {
+    out += `<circle cx="${cx}" cy="${cy}" r="${R * 0.955}" fill="url(#bz-${uid})"/>`;
+    for (let m = 5; m < 60; m += 5) {
+      const a = m * Math.PI / 30;
+      if (m % 10 === 0) {
+        out += `<text x="${cx + R * 0.845 * Math.sin(a)}" y="${cy - R * 0.845 * Math.cos(a)}" text-anchor="middle" dominant-baseline="central" font-family="Inter Tight, sans-serif" font-weight="600" font-size="${R * 0.115}" fill="${tc}">${m}</text>`;
+      } else {
+        out += `<line x1="${cx + R * 0.795 * Math.sin(a)}" y1="${cy - R * 0.795 * Math.cos(a)}" x2="${cx + R * 0.90 * Math.sin(a)}" y2="${cy - R * 0.90 * Math.cos(a)}" stroke="${tc}" stroke-width="${R * 0.022}"/>`;
+      }
+    }
+    out += `<path d="M ${cx - R * 0.052} ${cy - R * 0.925} L ${cx + R * 0.052} ${cy - R * 0.925} L ${cx} ${cy - R * 0.775} Z" fill="${tc}"/>
+      <circle cx="${cx}" cy="${cy - R * 0.872}" r="${R * 0.030}" fill="${LUME}"/>`;
+  } else if (r.bezelKind === "tachy") {
+    out += `<circle cx="${cx}" cy="${cy}" r="${R * 0.955}" fill="url(#bz-${uid})"/>`;
+    for (let i = 0; i < 72; i++) {
+      const a = i * Math.PI / 36;
+      out += `<line x1="${cx + R * 0.905 * Math.sin(a)}" y1="${cy - R * 0.905 * Math.cos(a)}" x2="${cx + R * 0.935 * Math.sin(a)}" y2="${cy - R * 0.935 * Math.cos(a)}" stroke="${tc}" stroke-width="0.8" opacity="0.75"/>`;
+    }
+    out += `<text font-family="Inter Tight, sans-serif" font-weight="600" font-size="${R * 0.082}" fill="${tc}" letter-spacing="${R * 0.024}"><textPath href="#tp-${uid}" startOffset="1%">TACHYMÈTRE · 500 · 450 · 400 · 350 · 300 · 275 · 250 · 225 · 200 · 190 · 180 · 170 · 160</textPath></text>`;
+  } else if (r.bezelKind === "sliderule") {
+    out += `<circle cx="${cx}" cy="${cy}" r="${R * 0.955}" fill="url(#bz-${uid})"/>`;
+    for (let i = 0; i < 120; i++) {
+      const a = i * Math.PI / 60;
+      const inner = i % 10 === 0 ? 0.795 : 0.865;
+      out += `<line x1="${cx + R * inner * Math.sin(a)}" y1="${cy - R * inner * Math.cos(a)}" x2="${cx + R * 0.935 * Math.sin(a)}" y2="${cy - R * 0.935 * Math.cos(a)}" stroke="${tc}" stroke-width="${i % 10 === 0 ? 1.5 : 0.7}" opacity="${i % 10 === 0 ? 0.95 : 0.55}"/>`;
+    }
+    out += `<text font-family="Inter Tight, sans-serif" font-weight="600" font-size="${R * 0.066}" fill="${tc}" letter-spacing="${R * 0.018}"><textPath href="#tp-${uid}" startOffset="1%">10 · 11 · 12 · 13 · 14 · 15 · 16 · 17 · 18 · 20 · 25 · 30 · 35 · 40 · 50 · 60 · 70 · 80 · 90</textPath></text>`;
+  } else {
+    out += `<circle cx="${cx}" cy="${cy}" r="${R * 0.925}" fill="none" stroke="url(#bz-${uid})" stroke-width="${R * (r.bezelKind === "fixed" ? 0.11 : 0.075)}"/>`;
+  }
+  return out;
+}
+
+function w_roundHead(c) {
+  const { r, cx, cy, R, dr, uid } = c;
+  let out = w_bezel(c);
+  if (r.shape === "chrono" && r.bezelKind === "fixed") {
+    out += `<circle cx="${cx}" cy="${cy}" r="${R * 0.845}" fill="${shade(r.dial, c.onLight ? 0.96 : 1.25)}"/>`;
+    const fc = c.onLight ? "#5A5344" : "#D9D2BE";
+    for (let i = 0; i < 60; i++) {
+      const a = i * Math.PI / 30, o2 = i % 5 ? 0.815 : 0.835;
+      out += `<line x1="${cx + R * 0.755 * Math.sin(a)}" y1="${cy - R * 0.755 * Math.cos(a)}" x2="${cx + R * o2 * Math.sin(a)}" y2="${cy - R * o2 * Math.cos(a)}" stroke="${fc}" stroke-width="${i % 5 ? 0.6 : 1.1}" opacity="0.8"/>`;
+    }
+  }
+  out += `<circle cx="${cx}" cy="${cy}" r="${dr * 1.03}" fill="${shade(r.dial, 0.55)}"/>
+    <circle cx="${cx}" cy="${cy}" r="${dr}" fill="url(#dl-${uid})"/>
+    <g clip-path="url(#dc-${uid})">${w_dialTex(c)}</g>
+    ${w_track(c)}${w_indices(c)}${w_subdials(c)}${w_powerReserve(c)}${w_date(c)}${w_hands(c)}`;
+  out += w_crown(c, { big: r.shape === "pilot", pushers: r.shape === "chrono" });
+  if (r.extras.includes("heValve"))
+    out += `<g transform="rotate(-60 ${cx} ${cy})"><rect x="${cx - R * 0.045}" y="${cy - R * 1.055}" width="${R * 0.09}" height="${R * 0.115}" rx="${R * 0.022}" fill="url(#cs-${uid})"/></g>`;
+  return out;
+}
+
+function w_squareHead(c) {
+  const { r, cx, cy, R, uid } = c;
+  const sq = R * 0.94;
+  const santos = r.indices === "roman";
+  c.clipShape = `<rect x="${cx - sq * 0.78}" y="${cy - sq * 0.78}" width="${sq * 1.56}" height="${sq * 1.56}" rx="${sq * 0.10}"/>`;
+  let out = `<rect x="${cx - sq}" y="${cy - sq}" width="${sq * 2}" height="${sq * 2}" rx="${sq * 0.28}" fill="url(#cs-${uid})"/>
+    <rect x="${cx - sq + 1}" y="${cy - sq + 1}" width="${sq * 2 - 2}" height="${sq * 2 - 2}" rx="${sq * 0.28}" fill="none" stroke="#FFFFFF" stroke-opacity="0.35" stroke-width="1.2"/>`;
+  if (santos) {
+    const sp = sq * 0.82;
+    out += [[-0.55, -0.97], [0.55, -0.97], [-0.55, 0.97], [0.55, 0.97], [-0.97, -0.55], [0.97, -0.55], [-0.97, 0.55], [0.97, 0.55]]
+      .map(function (f) {
+        return `<circle cx="${cx + f[0] * sp}" cy="${cy + f[1] * sp}" r="${sq * 0.045}" fill="${shade(r.case, 0.62)}"/>
+          <line x1="${cx + f[0] * sp - sq * 0.028}" y1="${cy + f[1] * sp}" x2="${cx + f[0] * sp + sq * 0.028}" y2="${cy + f[1] * sp}" stroke="#F2EEE2" stroke-width="1"/>`;
+      }).join("");
+  }
+  out += `<rect x="${cx - sq * 0.78}" y="${cy - sq * 0.78}" width="${sq * 1.56}" height="${sq * 1.56}" rx="${sq * 0.10}" fill="url(#dl-${uid})"/>
+    <g clip-path="url(#dc-${uid})">${w_dialTex(c)}</g>
+    ${w_indices(c)}${w_subdials(c)}${w_date(c)}${w_hands(c)}`;
+  out += w_crown(c, { at: sq / R * 0.99 });
+  return out;
+}
+
+function w_rectHead(c) {
+  const { r, cx, cy, R, uid } = c;
+  const rw = R * 0.76, rh = R * 1.16;
+  c.irx = rw * 0.78; c.iry = rh * 0.72; c.ellipse = true;
+  c.clipShape = `<rect x="${cx - rw * 0.74}" y="${cy - rh * 0.66}" width="${rw * 1.48}" height="${rh * 1.32}" rx="${rw * 0.10}"/>`;
+  const ribs = [-1, 1].map(function (sgn) {
+    return `<line x1="${cx - rw}" y1="${cy + sgn * (rh - R * 0.055)}" x2="${cx + rw}" y2="${cy + sgn * (rh - R * 0.055)}" stroke="${shade(r.case, 0.62)}" stroke-width="${R * 0.028}"/>
+      <line x1="${cx - rw}" y1="${cy + sgn * (rh - R * 0.115)}" x2="${cx + rw}" y2="${cy + sgn * (rh - R * 0.115)}" stroke="${shade(r.case, 0.62)}" stroke-width="${R * 0.02}"/>`;
+  }).join("");
+  return `<rect x="${cx - rw}" y="${cy - rh}" width="${rw * 2}" height="${rh * 2}" rx="${R * 0.09}" fill="url(#cs-${uid})"/>
+    <rect x="${cx - rw + 1}" y="${cy - rh + 1}" width="${rw * 2 - 2}" height="${rh * 2 - 2}" rx="${R * 0.09}" fill="none" stroke="#FFFFFF" stroke-opacity="0.3" stroke-width="1"/>${ribs}
+    <rect x="${cx - rw * 0.74}" y="${cy - rh * 0.66}" width="${rw * 1.48}" height="${rh * 1.32}" rx="${rw * 0.10}" fill="url(#dl-${uid})"/>
+    <g clip-path="url(#dc-${uid})">${w_dialTex(c)}</g>
+    ${w_indices(c)}${w_subdials(c)}${w_hands(c)}` +
+    w_crown(c, { at: rw / R + 0.005 });
+}
+
+function w_cushionHead(c) {
+  const { r, cx, cy, R, dr, uid } = c;
+  const cs = R * 1.0;
+  let out = `<rect x="${cx - cs}" y="${cy - cs}" width="${cs * 2}" height="${cs * 2}" rx="${cs * 0.42}" fill="url(#cs-${uid})"/>
+    <rect x="${cx - cs + 1}" y="${cy - cs + 1}" width="${cs * 2 - 2}" height="${cs * 2 - 2}" rx="${cs * 0.42}" fill="none" stroke="#FFFFFF" stroke-opacity="0.32" stroke-width="1.2"/>
+    <circle cx="${cx}" cy="${cy}" r="${dr * 1.10}" fill="none" stroke="url(#bz-${uid})" stroke-width="${R * 0.06}"/>
+    <circle cx="${cx}" cy="${cy}" r="${dr * 1.03}" fill="${shade(r.dial, 0.55)}"/>
+    <circle cx="${cx}" cy="${cy}" r="${dr}" fill="url(#dl-${uid})"/>
+    <g clip-path="url(#dc-${uid})">${w_dialTex(c)}</g>
+    ${w_track(c)}${w_indices(c)}${w_subdials(c)}${w_date(c)}${w_hands(c)}`;
+  out += w_crown(c, { at: cs / R * 0.97 });
+  if (r.extras.includes("crownGuard")) {
+    const gx = cx + cs * 0.985;
+    out += `<path d="M ${gx} ${cy - R * 0.30} Q ${cx + cs + R * 0.30} ${cy} ${gx} ${cy + R * 0.30} L ${gx} ${cy + R * 0.19} Q ${cx + cs + R * 0.165} ${cy} ${gx} ${cy - R * 0.19} Z" fill="url(#cs-${uid})"/>
+      <line x1="${cx + cs + R * 0.13}" y1="${cy - R * 0.05}" x2="${cx + cs + R * 0.13}" y2="${cy + R * 0.10}" stroke="${shade(r.case, 0.6)}" stroke-width="${R * 0.028}"/>`;
+  }
+  return out;
+}
+
+function w_integratedHead(c) {
+  const { r, cx, cy, R, dr, uid } = c;
+  const iw = R * 1.02;
+  const casePath = `M ${cx - iw} ${cy - R * 0.62} Q ${cx - iw - R * 0.045} ${cy} ${cx - iw} ${cy + R * 0.62} L ${cx - R * 0.74} ${cy + R * 0.92} L ${cx + R * 0.74} ${cy + R * 0.92} L ${cx + iw} ${cy + R * 0.62} Q ${cx + iw + R * 0.045} ${cy} ${cx + iw} ${cy - R * 0.62} L ${cx + R * 0.74} ${cy - R * 0.92} L ${cx - R * 0.74} ${cy - R * 0.92} Z`;
+  return `<path d="${casePath}" fill="url(#cs-${uid})"/>
+    <path d="${casePath}" fill="none" stroke="#FFFFFF" stroke-opacity="0.3" stroke-width="1"/>
+    <circle cx="${cx}" cy="${cy}" r="${dr * 1.10}" fill="none" stroke="url(#bz-${uid})" stroke-width="${R * 0.05}"/>
+    <circle cx="${cx}" cy="${cy}" r="${dr * 1.03}" fill="${shade(r.dial, 0.6)}"/>
+    <circle cx="${cx}" cy="${cy}" r="${dr}" fill="url(#dl-${uid})"/>
+    <g clip-path="url(#dc-${uid})">${w_dialTex(c)}</g>
+    ${w_track(c)}${w_indices(c)}${w_date(c)}${w_hands(c)}` +
+    w_crown(c, { at: iw / R * 0.99 });
 }
 
 /* ---------------- artwork (framed prints) ---------------- */

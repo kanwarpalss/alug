@@ -1,8 +1,19 @@
-// alug — catalog & content data v2
+// alug — catalog & content data v3
 // Straps carry render params (tex/end) so every SKU draws differently.
 // Watches carry render params + per-model curation (community-researched pairings).
 // Curation notes reflect forum consensus (r/Watches, WatchUSeek, OmegaForums, Fratello
 // coverage of Delugs/Artem) — re-verify specifics before publishing as buying guidance.
+//
+// WATCHES[].render vocabulary (renderer v2 — all optional, safe defaults in app.js):
+//   shape:     diver|chrono|pilot|dress|square|rect|cushion|integrated
+//   dialTex:   waves|teak|barleycorn|guilloche|snow|sunburst|panda|waffle|sandwich|step|matte
+//   hands:     sword|baton|mercedes|snowflake|dauphine|leaf|arrow      handCol/sec: hex overrides
+//   indices:   painted|applied|arabic|roman        bezelKind: dive|tachy|sliderule|smooth|fixed|square
+//   dateAt:    3|6|0        subdials: tricompax|bicompax|smallsec6|smallsec9   subColor: hex
+//   extras:    ["cyclops","heValve","crownGuard","powerReserve","gmt"]
+// Renders are stylised character sketches, NOT replicas. Dials NEVER carry brand
+// logos/wordmarks (legal guardrail, SPEC §11.3) — brand names live in HTML text only.
+// WATCHES[].story: collector-voice snippets, drafted by the build session — KP review pending.
 
 const STRAPS = [
   // ---------------- classic · leather ----------------
@@ -133,7 +144,8 @@ const STRAPS = [
 
 const WATCHES = [
   { id: "seamaster300", brand: "Omega", model: "Seamaster Diver 300M", size: "42mm", lug: 20, band: "₹4.2–4.9L", movement: "Co-Axial Master Chronometer", badge: "The Bond",
-    render: { shape: "diver", dial: "#1F3D66", bezel: "#16294A", case: "#A9A296" },
+    render: { shape: "diver", dial: "#1F3D66", bezel: "#16294A", case: "#A9A296", dialTex: "waves", hands: "sword", indices: "applied", bezelKind: "dive", dateAt: 6, extras: ["heValve"] },
+    story: "Bond's watch since GoldenEye, and the reference that taught a generation what a wave dial is. The 2018 relaunch brought a ceramic bezel, a laser-engraved dial, and a helium valve nobody needs and everybody loves.",
     variants: [
       { ref: "2531.80 'Bond' (1993–2006)", note: "skeleton hands, 20mm" },
       { ref: "8800 wave dial (2018– )", note: "ceramic bezel, 20mm" }
@@ -145,7 +157,8 @@ const WATCHES = [
     ],
     why: "The default first serious watch in India right now." },
   { id: "speedmaster", brand: "Omega", model: "Speedmaster Moonwatch", size: "42mm", lug: 20, band: "₹5.2–7.0L", movement: "Hand-wound cal. 3861", badge: "Went to the Moon",
-    render: { shape: "chrono", dial: "#17181C", bezel: "#0E0F12", case: "#A9A296" },
+    render: { shape: "chrono", dial: "#17181C", bezel: "#101014", case: "#A9A296", dialTex: "step", hands: "baton", indices: "painted", bezelKind: "tachy", dateAt: 0, subdials: "tricompax" },
+    story: "Flight-qualified by NASA in 1965 and worn on the Moon four years later — the only watch with a better travel history than you. Hand-wound to this day, because Houston never asked for a rotor.",
     variants: [
       { ref: "145.022 (1968–81)", note: "cal. 861, the moon-era reference" },
       { ref: "3570.50 (1996–2014)", note: "hesalite, tritium-to-lume transition" },
@@ -158,7 +171,8 @@ const WATCHES = [
     ],
     why: "The only watch NASA trusts." },
   { id: "aquaterra", brand: "Omega", model: "Aqua Terra 150M", size: "41mm", lug: 20, band: "₹4.5–5.2L", movement: "Co-Axial Master Chronometer", badge: "The One-Watch Watch",
-    render: { shape: "dress", dial: "#23364F", bezel: "#A9A296", case: "#A9A296" },
+    render: { shape: "dress", dial: "#23364F", bezel: "#A9A296", case: "#A9A296", dialTex: "teak", hands: "arrow", indices: "applied", bezelKind: "smooth", dateAt: 6 },
+    story: "Omega's do-everything watch: a teak-deck dial borrowed from 1950s yachts, a Master Chronometer spine for the office magnetism. The one watch that never looks wrong, whatever the dress code says.",
     variants: [
       { ref: "'Skyfall' 8500 (2012–17)", note: "vertical teak dial" },
       { ref: "41mm 8900 (2017– )", note: "horizontal teak, 20mm" }
@@ -170,7 +184,8 @@ const WATCHES = [
     ],
     why: "Boardroom to beach." },
   { id: "bb58", brand: "Tudor", model: "Black Bay 58", size: "39mm", lug: 20, band: "₹3.1–3.6L", movement: "MT5402, 70h reserve", badge: "The Enthusiast's Pick",
-    render: { shape: "diver", dial: "#17181C", bezel: "#17181C", case: "#A9A296", accent: "#C9A96A" },
+    render: { shape: "diver", dial: "#17181C", bezel: "#17181C", case: "#A9A296", accent: "#C9A96A", dialTex: "matte", hands: "snowflake", indices: "painted", bezelKind: "dive", dateAt: 0 },
+    story: "Tudor shrank the Black Bay to 39mm in 2018 and accidentally built the enthusiast's handshake. Gilt print, snowflake hands, no date — vintage correctness at a price that still leaves room for straps.",
     variants: [
       { ref: "79030N black/gilt (2018– )", note: "the one that started it" },
       { ref: "79030B navy (2020– )", note: "silver accents, cooler straps" }
@@ -182,7 +197,8 @@ const WATCHES = [
     ],
     why: "The watch that made 39mm cool again." },
   { id: "bb41", brand: "Tudor", model: "Black Bay 41", size: "41mm", lug: 22, band: "₹3.3–3.9L", movement: "Manufacture MT56", badge: "Big Crown Energy",
-    render: { shape: "diver", dial: "#17181C", bezel: "#2A0F12", case: "#A9A296" },
+    render: { shape: "diver", dial: "#17181C", bezel: "#2A0F12", case: "#A9A296", dialTex: "matte", hands: "snowflake", indices: "painted", bezelKind: "dive", dateAt: 0 },
+    story: "The 2023 Black Bay grew up: METAS certification, a burgundy bezel nodding to the 1954 original, and a 22mm lug that opens the widest strap wardrobe in this catalog.",
     variants: [ { ref: "M7941A (2023– )", note: "22mm, METAS certified" } ],
     curation: [
       { strap: "buddh-racing", why: "22mm perforated racing calf gives the big case a job." },
@@ -191,7 +207,8 @@ const WATCHES = [
     ],
     why: "The 22mm lug is a gift — the widest wardrobe starts here." },
   { id: "hydroconquest", brand: "Longines", model: "HydroConquest GMT", size: "41mm", lug: 21, band: "₹1.3–1.7L", movement: "L844 anti-magnetic", badge: "The Gateway",
-    render: { shape: "diver", dial: "#14452F", bezel: "#0E301F", case: "#A9A296" },
+    render: { shape: "diver", dial: "#14452F", bezel: "#0E301F", case: "#A9A296", dialTex: "sunburst", hands: "sword", indices: "applied", bezelKind: "dive", dateAt: 3, extras: ["gmt"] },
+    story: "India's favourite first Swiss diver, now with a proper anti-magnetic GMT movement inside. Its 21mm lug is the industry's longest-running practical joke — one we've chosen to take personally.",
     variants: [
       { ref: "41mm ceramic (2018– )", note: "21mm lug, the famous problem" },
       { ref: "GMT (2022– )", note: "green or black, still 21mm" }
@@ -203,7 +220,8 @@ const WATCHES = [
     ],
     why: "India's favourite first Swiss diver — cursed with 21mm lugs." },
   { id: "spirit", brand: "Longines", model: "Spirit", size: "40mm", lug: 20, band: "₹1.9–2.4L", movement: "L888.4 chronometer", badge: "Aviator Blood",
-    render: { shape: "pilot", dial: "#17181C", bezel: "#A9A296", case: "#A9A296" },
+    render: { shape: "pilot", dial: "#17181C", bezel: "#A9A296", case: "#A9A296", dialTex: "matte", hands: "leaf", indices: "arabic", bezelKind: "smooth", dateAt: 3 },
+    story: "Longines mined its own 1930s expedition archives for this one — chronometer-certified and legible from across the runway. The five stars on the real dial are an old house code for top-grade movements.",
     variants: [
       { ref: "40mm (2020– )", note: "five-star dial, 20mm" },
       { ref: "Zulu Time GMT (2022– )", note: "22mm — measure first" }
@@ -215,7 +233,8 @@ const WATCHES = [
     ],
     why: "Chronometer spec, pilot heritage." },
   { id: "master", brand: "Longines", model: "Master Collection", size: "40mm", lug: 20, band: "₹1.7–2.2L", movement: "L888 automatic", badge: "The Wedding Watch",
-    render: { shape: "dress", dial: "#EDE8DC", bezel: "#A9A296", case: "#A9A296", accent: "#2E4368" },
+    render: { shape: "dress", dial: "#EDE8DC", bezel: "#A9A296", case: "#A9A296", accent: "#2E4368", dialTex: "barleycorn", hands: "leaf", handCol: "#2E4368", indices: "arabic", bezelKind: "smooth", dateAt: 3 },
+    story: "The barleycorn guilloché dial and blued hands have made the Master Collection the quiet default at every good Indian wedding for two decades. Dress-watch finishing, daily-watch pricing.",
     variants: [ { ref: "L2.793 (2012– )", note: "barleycorn dial, blued hands" } ],
     curation: [
       { strap: "jubilee-bordeaux", why: "Bordeaux instead of the default black croc every wedding sees." },
@@ -224,7 +243,8 @@ const WATCHES = [
     ],
     why: "The barleycorn dial at every good Indian wedding." },
   { id: "carrera", brand: "TAG Heuer", model: "Carrera 'Glassbox'", size: "39mm", lug: 20, band: "₹2.9–3.6L", movement: "TH20-00 automatic", badge: "Motorsport Royalty",
-    render: { shape: "chrono", dial: "#F0EDE6", bezel: "#A9A296", case: "#A9A296", accent: "#17181C" },
+    render: { shape: "chrono", dial: "#F0EDE6", bezel: "#A9A296", case: "#A9A296", accent: "#17181C", dialTex: "panda", hands: "dauphine", indices: "applied", bezelKind: "fixed", dateAt: 0, subdials: "tricompax", subColor: "#17181C" },
+    story: "The 2023 'glassbox' brought back the domed-crystal look of the 1963 original and the panda dial the forums never stopped asking for. Motorsport royalty, sized at a civilised 39mm.",
     variants: [ { ref: "CBS2216 panda (2023– )", note: "glassbox crystal, 20mm" } ],
     curation: [
       { strap: "buddh-racing", why: "Perforated black calf with red stitch — panda dials demand it." },
@@ -233,7 +253,8 @@ const WATCHES = [
     ],
     why: "The 2023 glassbox brought the panda dial back." },
   { id: "monaco", brand: "TAG Heuer", model: "Monaco", size: "39mm", lug: 22, band: "₹4.0–4.8L", movement: "Heuer 02 automatic", badge: "The Square",
-    render: { shape: "square", dial: "#1E3A6E", bezel: "#A9A296", case: "#A9A296", accent: "#C43B2A" },
+    render: { shape: "square", dial: "#1E3A6E", bezel: "#A9A296", case: "#A9A296", accent: "#C43B2A", sec: "#C43B2A", dialTex: "sunburst", hands: "baton", indices: "applied", bezelKind: "square", dateAt: 0, subdials: "bicompax", subColor: "#EDE8DC" },
+    story: "The first square water-resistant automatic chronograph, made immortal on Steve McQueen's wrist at Le Mans in 1971. Fifty years on it still refuses to be round — which is the whole charm.",
     variants: [ { ref: "CBL2111 (2019– )", note: "Calibre Heuer 02, 22mm" } ],
     curation: [
       { strap: "gp-blue", why: "Gulf-blue perforated with orange stitch — the McQueen homage done right." },
@@ -242,7 +263,8 @@ const WATCHES = [
     ],
     why: "McQueen's square icon." },
   { id: "captaincook", brand: "Rado", model: "Captain Cook Automatic", size: "42mm", lug: 20, band: "₹1.6–2.2L", movement: "R763 80h reserve", badge: "The Sleeper",
-    render: { shape: "diver", dial: "#2E4A3A", bezel: "#1E332A", case: "#A9A296" },
+    render: { shape: "diver", dial: "#2E4A3A", bezel: "#1E332A", case: "#A9A296", dialTex: "sunburst", hands: "arrow", indices: "applied", bezelKind: "dive", dateAt: 3 },
+    story: "Rado's 1962 skin-diver, reborn with a concave bezel and an 80-hour movement. The collector's open secret: nothing else at this price looks this good on this many straps.",
     variants: [
       { ref: "42mm (2019– )", note: "rotating anchor, 20mm" },
       { ref: "37mm heritage", note: "19mm — measure first" }
@@ -254,7 +276,8 @@ const WATCHES = [
     ],
     why: "Criminally good value in India." },
   { id: "navitimer", brand: "Breitling", model: "Navitimer B01", size: "43mm", lug: 22, band: "₹6.5–8.0L", movement: "Manufacture B01", badge: "The Slide Rule",
-    render: { shape: "chrono", dial: "#17181C", bezel: "#2B2C31", case: "#A9A296", accent: "#EDE8DC" },
+    render: { shape: "chrono", dial: "#17181C", bezel: "#2B2C31", case: "#A9A296", accent: "#EDE8DC", dialTex: "matte", hands: "baton", indices: "applied", bezelKind: "sliderule", dateAt: 0, subdials: "tricompax", subColor: "#DCD6C6" },
+    story: "Since 1952 the Navitimer's slide-rule bezel has computed fuel burn, climb rates and bar bills. The busiest dial in horology — which is exactly why its straps must whisper.",
     variants: [ { ref: "B01 43 (2022– )", note: "flattened bezel, 22mm" } ],
     curation: [
       { strap: "ballard-black", why: "Black calf, bone stitch — lets the busiest dial in horology breathe." },
@@ -263,7 +286,8 @@ const WATCHES = [
     ],
     why: "A cockpit on the wrist." },
   { id: "superocean", brand: "Breitling", model: "Superocean Automatic", size: "42mm", lug: 20, band: "₹3.8–4.5L", movement: "Breitling 17", badge: "The Wave",
-    render: { shape: "diver", dial: "#F0EDE6", bezel: "#17181C", case: "#A9A296" },
+    render: { shape: "diver", dial: "#F0EDE6", bezel: "#17181C", case: "#A9A296", accent: "#17181C", dialTex: "matte", hands: "baton", indices: "painted", bezelKind: "dive", dateAt: 0 },
+    story: "Breitling's 2022 'Slow Motion' revival — oversized block indices, a square-tipped minute hand, and more wrist presence per rupee than anything else in the case. Made for water, worn for effect.",
     variants: [ { ref: "A17375 (2022– )", note: "retro Slow Motion look" } ],
     curation: [
       { strap: "track-orange", why: "Orange FKM on the white dial — the designers were begging for it." },
@@ -272,7 +296,8 @@ const WATCHES = [
     ],
     why: "The swim-proof modernist." },
   { id: "reverso", brand: "Jaeger-LeCoultre", model: "Reverso Classic Large", size: "45.6×27.4mm", lug: 20, band: "₹8.0–10L", movement: "Hand-wound cal. 822", badge: "The Flip",
-    render: { shape: "rect", dial: "#EDE8DC", bezel: "#A9A296", case: "#A9A296", accent: "#2E4368" },
+    render: { shape: "rect", dial: "#EDE8DC", bezel: "#A9A296", case: "#A9A296", accent: "#2E4368", dialTex: "guilloche", hands: "dauphine", handCol: "#2E4368", indices: "applied", bezelKind: "smooth", dateAt: 0, subdials: "smallsec6" },
+    story: "Built in 1931 so polo players could flip the dial away from the ball; kept alive because the art-deco case never stopped being beautiful. The second side is for engraving — or for secrets.",
     variants: [ { ref: "Classic Large (2016– )", note: "straps size by case generation — measure or ask us" } ],
     curation: [
       { strap: "rajpath-croc", why: "Deep black croc-grain — the Reverso's birth language." },
@@ -281,14 +306,16 @@ const WATCHES = [
     ],
     why: "The polo watch that became art deco royalty." },
   { id: "santos", brand: "Cartier", model: "Santos de Cartier Medium", size: "35.1mm", lug: 0, band: "₹6.0–7.5L", movement: "1847 MC automatic", badge: "QuickSwitch Only",
-    render: { shape: "square", dial: "#F3EFE4", bezel: "#A9A296", case: "#A9A296", accent: "#2E4368" },
+    render: { shape: "square", dial: "#F3EFE4", bezel: "#A9A296", case: "#A9A296", accent: "#2E4368", dialTex: "matte", hands: "sword", handCol: "#2E4368", indices: "roman", bezelKind: "square", dateAt: 6 },
+    story: "Made in 1904 so Alberto Santos-Dumont could time flights without fumbling for a pocket watch — the first purpose-built men's wristwatch. The exposed screws were a scandal then; they're the signature now.",
     variants: [ { ref: "WSSA0029 (2018– )", note: "proprietary QuickSwitch system" } ],
     curation: [
       { strap: "rajpath-croc", why: "We cut fitted QuickSwitch-compatible ends on request — write to us before ordering." }
     ],
     why: "First pilot's watch ever made. Proprietary system — we flag it honestly." },
   { id: "markxx", brand: "IWC", model: "Pilot's Watch Mark XX", size: "40mm", lug: 20, band: "₹5.0–5.8L", movement: "IWC 32111, 120h", badge: "The Cockpit Classic",
-    render: { shape: "pilot", dial: "#17181C", bezel: "#A9A296", case: "#A9A296" },
+    render: { shape: "pilot", dial: "#17181C", bezel: "#A9A296", case: "#A9A296", dialTex: "matte", hands: "sword", indices: "arabic", bezelKind: "smooth", dateAt: 3 },
+    story: "Direct descendant of the navigation watches IWC built for the RAF in the 1940s. The Mark XX keeps the triangle at twelve, adds 120 hours of power reserve, and remains the purest tool watch still in production.",
     variants: [ { ref: "IW328201 (2022– )", note: "20mm — check older Marks before ordering" } ],
     curation: [
       { strap: "squadron-rivet", why: "Riveted dark brown — the only historically literate answer." },
@@ -297,7 +324,8 @@ const WATCHES = [
     ],
     why: "The purest tool watch still in production." },
   { id: "luminor", brand: "Panerai", model: "Luminor Marina", size: "44mm", lug: 24, band: "₹6.5–8.0L", movement: "P.9010 automatic", badge: "The Slab",
-    render: { shape: "cushion", dial: "#17181C", bezel: "#A9A296", case: "#A9A296" },
+    render: { shape: "cushion", dial: "#17181C", bezel: "#A9A296", case: "#A9A296", dialTex: "sandwich", hands: "leaf", indices: "arabic", bezelKind: "smooth", dateAt: 3, subdials: "smallsec9", extras: ["crownGuard"] },
+    story: "Built for Italian navy frogmen who needed a dial readable in black water — hence the sandwich construction, a lume plate glowing through cutouts. The crown guard is the most copied silhouette in watchmaking.",
     variants: [ { ref: "PAM01312 (2020– )", note: "24mm, crown guard" } ],
     curation: [
       { strap: "pam-slab", why: "4.2mm thick with cream box-stitch — the house style, sized for the slab." },
@@ -306,7 +334,8 @@ const WATCHES = [
     ],
     why: "The 24mm lug is a lifestyle." },
   { id: "snowflake", brand: "Grand Seiko", model: "SBGA211 'Snowflake'", size: "41mm", lug: 20, band: "₹5.2–6.0L", movement: "Spring Drive 9R65", badge: "The Perfect Sweep",
-    render: { shape: "dress", dial: "#EEF0F2", bezel: "#A9A296", case: "#A9A296", accent: "#2E4368" },
+    render: { shape: "dress", dial: "#EEF0F2", bezel: "#A9A296", case: "#A9A296", accent: "#2E4368", dialTex: "snow", hands: "dauphine", sec: "#2E4368", indices: "applied", bezelKind: "smooth", dateAt: 3, extras: ["powerReserve"] },
+    story: "The dial is textured like fresh snow over Mount Iwate, visible from the studio where it's made. Spring Drive means the seconds hand doesn't tick — it glides, silently, like weather.",
     variants: [ { ref: "SBGA211 (2010– )", note: "titanium, 20mm" } ],
     curation: [
       { strap: "hauz-taupe", why: "Pale suede under the snow dial — the pairing GS forums photograph most." },
@@ -315,7 +344,8 @@ const WATCHES = [
     ],
     why: "A dial like fresh snow over Mount Iwate." },
   { id: "submariner", brand: "Rolex", model: "Submariner Date", size: "41mm", lug: 21, band: "₹9.0–12L*", movement: "Cal. 3235", badge: "The Waitlist",
-    render: { shape: "diver", dial: "#17181C", bezel: "#17181C", case: "#A9A296" },
+    render: { shape: "diver", dial: "#17181C", bezel: "#17181C", case: "#A9A296", dialTex: "matte", hands: "mercedes", indices: "painted", bezelKind: "dive", dateAt: 3, extras: ["cyclops"] },
+    story: "The 1953 template every dive watch still answers to. The 41mm brought a 21mm lug — Rolex's quiet way of keeping you on the bracelet. We take that as a challenge, not a verdict.",
     variants: [
       { ref: "116610 (2010–20)", note: "20mm — the last of them" },
       { ref: "126610 (2020– )", note: "41mm, 21mm lug — the new problem" }
@@ -327,7 +357,8 @@ const WATCHES = [
     ],
     why: "*Grey market reality included." },
   { id: "spb143", brand: "Seiko", model: "Prospex SPB143 '62MAS'", size: "40.5mm", lug: 20, band: "₹0.9–1.1L", movement: "6R35 automatic", badge: "The Enthusiast's Secret",
-    render: { shape: "diver", dial: "#3A3F44", bezel: "#2B2E33", case: "#A9A296" },
+    render: { shape: "diver", dial: "#3A3F44", bezel: "#2B2E33", case: "#A9A296", dialTex: "sunburst", hands: "baton", indices: "applied", bezelKind: "dive", dateAt: 3 },
+    story: "Seiko's own 1965 62MAS, reissued with modern water-proofing and a grey sunburst that photographs like weather rolling in. The thinking collector's diver — all taste, no waitlist.",
     variants: [ { ref: "SPB143 (2020– )", note: "grey sunburst, 20mm" } ],
     curation: [
       { strap: "tropic-monsoon", why: "Tropic rubber — the 62MAS wore exactly this in 1965." },
@@ -336,7 +367,8 @@ const WATCHES = [
     ],
     why: "Proof that taste and lakhs are different currencies." },
   { id: "prx", brand: "Tissot", model: "PRX Powermatic 80", size: "40mm", lug: 0, band: "₹0.6–0.8L", movement: "Powermatic 80", badge: "The Integrated Darling",
-    render: { shape: "integrated", dial: "#6E9CC4", bezel: "#A9A296", case: "#A9A296" },
+    render: { shape: "integrated", dial: "#6E9CC4", bezel: "#A9A296", case: "#A9A296", dialTex: "waffle", hands: "baton", indices: "applied", bezelKind: "fixed", dateAt: 3 },
+    story: "A 1978 catalogue piece resurrected into the most talked-about ₹65,000 watch on the planet. Waffle dial, integrated case, and — after one public apology from us — straps that finally fit it.",
     variants: [
       { ref: "T137.407 40mm (2021– )", note: "waffle dial, integrated case" },
       { ref: "35mm (2022– )", note: "needs 35mm-specific fitted straps" }
@@ -348,6 +380,24 @@ const WATCHES = [
     ],
     why: "We owe the PRX an apology — it takes straps now, and we made them." }
 ];
+
+// Brand plaques for the finder — factual origin lines only, rendered as TEXT (never logos).
+const BRANDS = {
+  "Omega": "Bienne, est. 1848",
+  "Tudor": "Geneva, est. 1926",
+  "Longines": "Saint-Imier, est. 1832",
+  "TAG Heuer": "La Chaux-de-Fonds, est. 1860",
+  "Rado": "Lengnau, est. 1917",
+  "Breitling": "Grenchen, est. 1884",
+  "Jaeger-LeCoultre": "Le Sentier, est. 1833",
+  "Cartier": "Paris, est. 1847",
+  "IWC": "Schaffhausen, est. 1868",
+  "Panerai": "Florence, est. 1860",
+  "Grand Seiko": "Shiojiri, est. 1960",
+  "Rolex": "Geneva, est. 1905",
+  "Seiko": "Tokyo, est. 1881",
+  "Tissot": "Le Locle, est. 1853"
+};
 
 const ART = [
   // ---- The archive, reimagined (unlicensed homages — real names per KP's decision; legal review pending) ----
