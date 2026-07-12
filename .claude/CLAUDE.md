@@ -9,7 +9,7 @@
 ## Design system rules
 - Palette is "vintage atelier" — paper `#F3EDE1`, green `#24423A`, orange `#C4562A`, espresso ink `#2A241B`. No pure white, no pure black, no golden hues — banned by KP three times.
 - Serif headlines: Fraunces. Body: Inter Tight. No other typefaces.
-- Cache-busting: bump `?v=N` in ALL 10 HTML files whenever css/alug.css or js/*.js change. Currently at `?v=7`.
+- Cache-busting: bump `?v=N` in ALL 10 site HTML files whenever css/alug.css or js/*.js change. Currently at `?v=8`. (`render-lab.html` is dev-only and rides one version ahead — currently `?v=9` — so dev reloads never fight the browser cache.)
 
 ## Catalog rules
 - 3 fit families: `classic`, `curved`, `prx`. Signature lines: The 21 Club (21mm), Curve (curved-end), PRX Fit.

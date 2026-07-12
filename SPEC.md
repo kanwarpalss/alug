@@ -55,13 +55,15 @@ Static site, no build step, no dependencies. Serve any way; preview uses `python
 | `artwork.html?id=` | **art product page**: large render, story, print/frame/edition specs, homage disclaimer, related |
 | `journal.html` / `article.html?id=` | 5 written articles |
 | `about.html` | manifesto |
+| `render-lab.html` | **dev-only QA harness** (not in nav, noindex): all 21 watches in hero mode + representative straps; `?only=<watchId>` renders one row; title reports NaN count |
+| `tests/render-check.js` | node regression check: every watch × fitting strap × 3 modes NaN-clean, curation ids resolve, 14-brand census, detector failure-injection |
 | `css/alug.css` | full design system (tokens at top) |
 | `js/data.js` | STRAPS(37, 3 families) WATCHES(21, render+variants+curation) ART(9, 2 series) NOTEBOOKS(3) ARTICLES(5) |
 | `js/app.js` | chrome, cart, per-texture strap renderer, watch+strap composite renderer, ad-print renderer, page routers |
 
 All product imagery is **generated SVG** — replaced by photography at launch. Key renderers in app.js: `strapSVG` (10 distinct textures via `texDetail`: leather/suede/croc/perf/rivet/tropic/fkm/sail/nato/canvas + 3 end types: straight/curved/integrated), `watchSVG(watch, strap)` (composite of any model on any strap, 8 case shapes), `artSVG` (archive series: halftone/spotlight/caricature templates with gradients; originals: vintage-paper template), `heroWatchSVG` (home hero). Pages route via `<body data-page>`.
 
-**Cache-busting convention:** asset links carry `?v=N` (currently `?v=7`). Bump N on every css/js change, in all 10 HTML files, or browsers will serve the stale design.
+**Cache-busting convention:** asset links carry `?v=N` (currently `?v=8`). Bump N on every css/js change, in all 10 site HTML files, or browsers will serve the stale design. Dev-only `render-lab.html` rides one version ahead (`?v=9`).
 
 ## §4 Catalog conventions
 
@@ -102,7 +104,7 @@ All product imagery is **generated SVG** — replaced by photography at launch. 
 - ✅ INVESTOR-BRIEF.md written.
 - ⏳ Not started: real product sourcing, photography, checkout (Razorpay), Instagram handle check.
 - ⏳ Design system awaiting KP's final "lock" after he reviews the restyled site.
-- ⏳ **Watch Finder v3 planned, not built** — full build plan in §11 (2026-07-11). Next session executes Phase 1 and stops at the KP render gate.
+- ✅ **Watch Finder v3 BUILT (2026-07-12, branch `finder-v3`, NOT merged)** — all 4 phases of §11 executed and verified: renderer v2 (hero-grade, 21 character sheets, 1326-render regression check), finder (search + brand plaques + image-first gallery), fitting room (live strap swap, URL contract, lug-matched cart), mobile + sticky buy bar, `?v=8`. KP's "build it all now" superseded the Phase-1 mid-build gate; the review now happens on the finished branch. **Merge to `main` = live at alug.co.in — KP's call.**
 
 ## §7 Known issues
 
@@ -116,11 +118,13 @@ All product imagery is **generated SVG** — replaced by photography at launch. 
 | 6 | @alug.straps handle + alug domain availability unchecked | Medium before any public use |
 | 7 | **Archive art series carries real brand trademarks (Omega, Rolex, TAG Heuer, JLC) on NEW artwork** — KP's decision, disclaimer added, but this is genuine legal exposure. Get a trademark lawyer's opinion BEFORE these SKUs go on sale. | **High** |
 | 8 | Curation pairing claims attribute community consensus (r/Watches etc.) from general knowledge + limited spot-checks — verify each claim before public launch | Medium |
+| 9 | 21 new `story` snippets in js/data.js (finder v3) drafted by build session in collector voice — **KP accuracy/voice review before merge**; same bar as curation copy | Medium |
+| 10 | Browser-pane screenshot tooling shows stale frames after same-URL reloads (compositor quirk, dev-only) — nudge a repaint via resize; DOM/read_page always correct | Low (tooling) |
 
 ## §8 Roadmap (proposed, not committed)
 
 1. KP review of prototype → design iterations.
-1b. **Watch Finder v3 (§11)** — approved direction, next build priority.
+1b. **Watch Finder v3 (§11)** — ✅ built on branch `finder-v3`; awaiting KP review + merge decision.
 2. Verify all 20 lug widths against manufacturer specs.
 3. Sourcing: sample orders — China (Canton/Alibaba verified makers) vs VBL Innovations Bengaluru (domestic, 4M/yr capacity) for white-label.
 4. Photography + real catalog swap-in.
@@ -135,8 +139,9 @@ All product imagery is **generated SVG** — replaced by photography at launch. 
 - Cart persists in localStorage under `alug-cart` — clear it when demoing.
 - To demo: `python3 -m http.server 4173` in repo root → http://localhost:4173.
 - Project CLAUDE.md now exists at `.claude/CLAUDE.md` — enforces brand/catalog/legal rules for future sessions.
-- Session 3 (2026-07-11): plan-only — Watch Finder v3 designed and specced in full (§11). No site code touched; `?v=7` unchanged.
-- **Priority for next session:** (1) execute §11 Phase 1 (renderer v2) **on a branch — pushes to `main` auto-deploy to alug.co.in**, stop at the KP render gate; (2) then Phases 2–4 per §11; (3) lug width manufacturer verification before any public launch.
+- Session 3 (2026-07-11): plan-only — Watch Finder v3 designed and specced in full (§11). No site code touched.
+- Session 4 (2026-07-12): §11 executed end-to-end on branch `finder-v3` (4 commits: baseline plan → renderer v2 → finder+fitting room → close-out). Verified per §11.10 acceptance criteria: live swap w/ URL deep links, search by brand/model/reference, fit honesty (21mm Sub offers only legal straps), lug-matched cart widths, junk-id notice, 375px mobile w/ sticky buy bar, straps filter regression 37/4/3, zero console errors. Renderer regression: `node tests/render-check.js` (1326 renders). Dials carry no brand logos anywhere (§11.3).
+- **Priority for next session:** (1) KP reviews finder v3 in the browser (`python3 -m http.server 4173`, branch `finder-v3`) + the 21 story snippets (§7 #9) + finder headline choice (§11.12); (2) KP merge decision — **merging to `main` deploys to alug.co.in**; (3) consider `/lead-review` before merge (12 files, ~1200 lines changed); (4) lug width manufacturer verification before any public launch.
 - Asset cache version is `?v=7` — bump in all 10 HTML files whenever CSS/JS changes.
 
 ## §10 Deployment
