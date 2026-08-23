@@ -141,6 +141,7 @@ All product imagery is **generated SVG** — replaced by photography at launch. 
 
 ## §10 Deployment
 
+- **Mac Mini local-preview copy made persistent (2026-08-23):** The exact "Local preview" command below (`python3 -m http.server 4173`) now runs as `pm2` process `alug` on the always-on Mac Mini (`100.81.29.11:4173` over Tailscale), fresh `git clone` of `main`. This is **not** a second production — the real site is still GitHub Pages at alug.co.in below, auto-deployed on push. This just gives the Mac-Mini-first shared launcher a warm copy to fall back to instead of starting one cold.
 - **Live at:** https://alug.co.in (and http://alug.co.in, www.alug.co.in)
 - **Host:** GitHub Pages (free), repo: github.com/kanwarpalss/alug (public)
 - **Auto-deploy:** every push to `main` branch goes live within ~1-2 minutes
